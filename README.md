@@ -1,4 +1,10 @@
 # openXsensor (oXs) on RP2040 board
+
+## Änderung 27.11.2026: Vario-Empfindlichkeit einstellbar
+* Neue Konsolenbefehle: SENSMIN, SENSMAX, SENSMINAT und SENSMAXAT, jeweils mit Werten von 1 bis 1000, z. B. SENSMIN=50. Gespeichert wird wie bisher mit SAVE. Die Befehle stehen in der Hilfe, die aktuellen Werte werden in der Konfig-Übersicht angezeigt.
+* Servokanal: Mit SENSCH=n (Kanal 1 bis 16, 255 = aus) übersteuert ein Kanal die Mindest-Empfindlichkeit. Bei −100 % ist sie 20 (ruhig), bei +100 % ist sie 300 (schnell), dazwischen linear. Diese beiden Grenzen stellst du in config.h über SENSITIVITY_CH_LOW/HIGH ein.
+* Die Werte gelten auch für das kompensierte Vario (die Glättung von dTE).
+
 ## For rc protocols : expressLRS / FRSKY (sport + Fbus) / HOTT / JETI Ex / JETI EXBUS/ MPX / FLYSKY / Futaba (SBUS2) / Spektrum (SRXL2) 
 
 This project can be interfaced with 1 or 2 ELRS, FRSKY , HOTT , MPX, FLYSKY , Futaba, Spektrum or Jeti receiver(s) (protocol has to be selected accordingly).

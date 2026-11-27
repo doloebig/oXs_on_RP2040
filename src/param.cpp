@@ -215,7 +215,12 @@ void printHelp(){
     printf("MPU6050 orientation         MPUORI = Y          Y = H (Horizontal and still) or V (Vertical=nose up)\n");
 
     printf("Rc channels  (1...16 or 255 for not in use)    can be used to manage airspeed/gyro/sequencers\n");
-    printf("    Airspeed                ACC = YY            To select Vspeed and compensation ratio\n");   
+    printf("    Airspeed                ACC = YY            To select Vspeed and compensation ratio\n");
+    printf("Vario sensitivity           SENSMIN = 100       Min sensitivity (1...1000), used for small Vspeed changes\n");
+    printf("                            SENSMAX = 300       Max sensitivity (1...1000), used for big Vspeed changes\n");
+    printf("                            SENSMINAT = 100     Vspeed change (cm/s) up to which SENSMIN is used\n");
+    printf("                            SENSMAXAT = 1000    Vspeed change (cm/s) from which SENSMAX is used\n");
+    printf("                            SENSCH = YY         Rc channel (1...16) that adjusts SENSMIN in flight; 255 = none\n");   
     printf("    Gyro Mode/Gain          GMG = YY            To select mode/gain\n");
     printf("    Gyro Stick Aileron      GSA = YY            Gyro only : Original aileron stick (without mix/limits/trim)\n");
     printf("    Gyro Stick Elevator     GSE = YY               ""                 elevator \n");
@@ -884,6 +889,38 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
         } else {    
             config.VspeedCompChannel = ui;
             printf("Vspeed compensation channel = %u\n" , config.VspeedCompChannel);
+            return 1;
+        }
+    }
+
+    // vario sensitivity: SENSMIN, SENSMAX, SENSMINAT, SENSMAXAT (values 1...1000)
+    if ( ( strcmp("SENSMIN", pkey) == 0 ) || ( strcmp("SENSMAX", pkey) == 0 ) ||
+         ( strcmp("SENSMINAT", pkey) == 0 ) || ( strcmp("SENSMAXAT", pkey) == 0 ) ) {
+        ui = strtoul(pvalue, &ptr, 10);
+        if ( pvalue == NULL || *pvalue == 0x0 || *ptr != 0x0){
+            printf("Error : value must be an unsigned integer\n");
+        } else if ( (ui < 1) || (ui > 1000) ) {
+            printf("Error : value must be in range 1...1000\n");
+        } else {
+            if ( strcmp("SENSMIN", pkey) == 0 )   config.sensMin   = ui;
+            if ( strcmp("SENSMAX", pkey) == 0 )   config.sensMax   = ui;
+            if ( strcmp("SENSMINAT", pkey) == 0 ) config.sensMinAt = ui;
+            if ( strcmp("SENSMAXAT", pkey) == 0 ) config.sensMaxAt = ui;
+            printf("Vario sensitivity: min = %i (at %i) , max = %i (at %i)\n",
+                config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+            return 1;
+        }
+    }
+    // Rc channel used to adjust the vario (min) sensitivity
+    if ( strcmp("SENSCH", pkey) == 0 ) {
+        ui = strtoul(pvalue, &ptr, 10);
+        if ( pvalue == NULL || *pvalue == 0x0 || *ptr != 0x0){
+            printf("Error : channel must be an unsigned integer\n");
+        } else if ( !( (ui >= 1 && ui <= 16) || ui == 255 ) ) {
+            printf("Error : channel must be 1...16 or 255\n");
+        } else {
+            config.sensChannel = ui;
+            printf("Vario sensitivity channel = %u\n", config.sensChannel);
             return 1;
         }
     }
@@ -1558,6 +1595,18 @@ void checkConfigAndSequencers(){     // set configIsValid
         printf("Error in parameters: Vspeed compensation channel must be in range 1...16 or 255\n");
         configIsValid=false;
     }
+    if ( (config.sensMin < 1) || (config.sensMax > 1000) || (config.sensMin > config.sensMax) ){
+        printf("Error in parameters: vario sensitivity must satisfy 1 <= SENSMIN <= SENSMAX <= 1000\n");
+        configIsValid=false;
+    }
+    if ( config.sensMinAt >= config.sensMaxAt ){
+        printf("Error in parameters: SENSMINAT must be lower than SENSMAXAT\n");
+        configIsValid=false;
+    }
+    if ( !( (config.sensChannel >= 1 && config.sensChannel <= 16) || config.sensChannel == 255 ) ){
+        printf("Error in parameters: vario sensitivity channel must be in range 1...16 or 255\n");
+        configIsValid=false;
+    }
     if ( (config.pinLogger != 255) && ( config.loggerBaudrate < 9600) || (config.loggerBaudrate > 1000000 )){
         printf("Error in parameters: Logger baudrate must be in range 9600...1000000\n");
         configIsValid=false;
@@ -1738,15 +1787,18 @@ void printConfigAndSequencers(){   // print all and perform checks
     printf("RPM multiplier = %f\n", config.rpmMultiplicator);
     if (baro1.baroInstalled) {
         printf("Baro sensor is detected using MS5611 at I2c adress %x\n", baro1._address)  ;
-        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", SENSITIVITY_MIN, SENSITIVITY_MIN_AT, SENSITIVITY_MAX, SENSITIVITY_MAX_AT);
+        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+        if (config.sensChannel != 255) printf("    Sensitivity min is adjusted by channel %i (%i...%i)\n", config.sensChannel, SENSITIVITY_CH_LOW, SENSITIVITY_CH_HIGH);
         printf("    Hysteresis = %i \n", VARIOHYSTERESIS);        
     } else if (baro2.baroInstalled) {
         printf("Baro sensor is detected using SPL06 at I2c adress %x\n", baro2._address)  ;
-        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", SENSITIVITY_MIN, SENSITIVITY_MIN_AT, SENSITIVITY_MAX, SENSITIVITY_MAX_AT);
+        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+        if (config.sensChannel != 255) printf("    Sensitivity min is adjusted by channel %i (%i...%i)\n", config.sensChannel, SENSITIVITY_CH_LOW, SENSITIVITY_CH_HIGH);
         printf("    Hysteresis = %i \n", VARIOHYSTERESIS);        
     } else if (baro3.baroInstalled) {
         printf("Baro sensor is detected using BMP280 at I2c adress %x\n", baro3._address)  ;
-        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", SENSITIVITY_MIN, SENSITIVITY_MIN_AT, SENSITIVITY_MAX, SENSITIVITY_MAX_AT);
+        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+        if (config.sensChannel != 255) printf("    Sensitivity min is adjusted by channel %i (%i...%i)\n", config.sensChannel, SENSITIVITY_CH_LOW, SENSITIVITY_CH_HIGH);
         printf("    Hysteresis = %i \n", VARIOHYSTERESIS);        
     } else {
         printf("Baro sensor is not detected\n")  ;
@@ -1905,8 +1957,9 @@ const uint8_t *flash_target_contents = (const uint8_t *) (XIP_BASE + FLASH_CONFI
 
 void saveConfig() {
     //sleep_ms(1000); // let some printf to finish
-    uint8_t buffer[FLASH_PAGE_SIZE] ;
-    memset(buffer, 0xff, FLASH_PAGE_SIZE);
+    static_assert(sizeof(config) <= 2 * FLASH_PAGE_SIZE, "config does not fit in 2 flash pages");
+    uint8_t buffer[2 * FLASH_PAGE_SIZE] ;   // config is now a little bigger than 256 bytes
+    memset(buffer, 0xff, sizeof(buffer));
     memcpy(&buffer[0], &config, sizeof(config));
     printf("size of config is %i\n", sizeof(config));
     // Note that a whole number of sectors must be erased at a time.
@@ -1915,7 +1968,7 @@ void saveConfig() {
     if (multicoreIsRunning) multicore_lockout_start_blocking();
     uint32_t irqStatus = save_and_disable_interrupts();
     flash_range_erase(FLASH_CONFIG_OFFSET, FLASH_SECTOR_SIZE);
-    flash_range_program(FLASH_CONFIG_OFFSET, buffer, FLASH_PAGE_SIZE);
+    flash_range_program(FLASH_CONFIG_OFFSET, buffer, sizeof(buffer));
     restore_interrupts(irqStatus);
     if (multicoreIsRunning) multicore_lockout_end_blocking();
     //sleep_ms(1000);
@@ -1955,6 +2008,15 @@ void removeTrailingWhiteSpace( char * str)
 		*cp-- = '\0';
 }
 
+void setDefaultSensitivity(){   // fill vario sensitivity fields with values from config.h
+    config.sensMagic = SENS_MAGIC;
+    config.sensChannel = _sensChannel;
+    config.sensMin = SENSITIVITY_MIN;
+    config.sensMax = SENSITIVITY_MAX;
+    config.sensMinAt = SENSITIVITY_MIN_AT;
+    config.sensMaxAt = SENSITIVITY_MAX_AT;
+}
+
 void setupConfig(){   // The config is uploaded at power on
     if (*flash_target_contents == CONFIG_VERSION ) {
         memcpy( &config , flash_target_contents, sizeof(config));
@@ -1978,6 +2040,7 @@ void setupConfig(){   // The config is uploaded at power on
         config.pid_param_rate.output_shift = _pid_param_rate_output_shift;
         config.pid_param_hold.output_shift = _pid_param_hold_output_shift;
         config.pid_param_stab.output_shift = _pid_param_stab_output_shift;
+        if (config.sensMagic != SENS_MAGIC) setDefaultSensitivity(); // config saved by an older firmware
         
     } else {
         config.version = CONFIG_VERSION;
@@ -2052,6 +2115,7 @@ void setupConfig(){   // The config is uploaded at power on
         config.gyroOffsetZ= 0;
         config.temperature = _temperature;
         config.VspeedCompChannel = _VspeedCompChannel;
+        setDefaultSensitivity();
         config.ledInverted = _ledInverted; 
         config.pinLogger = _pinLogger;
         config.loggerBaudrate =_loggerBaudrate;
@@ -3040,6 +3104,8 @@ void dumpConfig(){
 
     if (config.failsafeType == 'H') printf("FAILSAFE = H;\n");
     if (config.VspeedCompChannel != 255) printf("ACC = %i;\n", config.VspeedCompChannel );
+    printf("SENSMIN = %i;\nSENSMAX = %i;\nSENSMINAT = %i;\nSENSMAXAT = %i;\n", config.sensMin, config.sensMax, config.sensMinAt, config.sensMaxAt);
+    if (config.sensChannel != 255) printf("SENSCH = %i;\n", config.sensChannel );
     if (config.gyroChanControl != 255) {
         printf("GMG = %i;\n", config.gyroChanControl );
         if (config.gyroChan[0] != 255) printf("GSA = %i;\n", config.gyroChan[0] );
@@ -3116,4 +3182,4 @@ struct _pid_param {
 
         
 */
-//acc= 93.633688 142.927034 -1067.694384  0.993415  0.000002 -0.003749  0.000002  1.000666 0.001992 -0.003749  0.001992 0.998804
+//acc= 93.633688 142.927034 -1067.694384  0.993415  0.000002 -0.003749  0.000002  1.000666 0.001992 -0.003749  0.001992 0.998804

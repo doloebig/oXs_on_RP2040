@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Sicherheit: keine externen Quellen, keine Netzwerkzugriffe (Web Serial ist davon nicht betroffen) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>oXs Konfigurator (RP2040)</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --ink:#1d2330; --muted:#677085; --line:#dde1e8;
+    --accent:#1f6feb; --accent-ink:#fff; --ok:#1a7f37; --warn:#b35900; --err:#c62828;
+    --changed:#fff4d6; --term-bg:#11151c; --term-ink:#d6dde8;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:17px;margin:0 8px 0 0}
+  .dot{width:10px;height:10px;border-radius:50%;background:#aaa;display:inline-block;margin-right:6px}
+  .dot.on{background:var(--ok)} .dot.busy{background:var(--warn)}
+  #status{color:var(--muted);min-width:160px}
+  #version{font-weight:600}
+  button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);padding:6px 11px;border-radius:6px;cursor:pointer}
+  button:hover:not(:disabled){border-color:#b6bdca}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  button.danger{border-color:#e7b4b4;color:var(--err)}
+  button:disabled{opacity:.45;cursor:default}
+  .spacer{flex:1}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:14px;padding:14px 16px;align-items:start}
+  @media (max-width:1100px){main{grid-template-columns:1fr}}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+  .tabs button{border-radius:6px 6px 0 0;border-bottom:none}
+  .tabs button.active{background:var(--panel);border-color:var(--line);font-weight:600;box-shadow:0 -2px 0 var(--accent) inset}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 16px}
+  .field{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border-radius:6px}
+  .field.changed{background:var(--changed)}
+  .field label{font-weight:600;display:flex;justify-content:space-between;gap:6px}
+  .field label code{font-weight:400;color:var(--muted);font-size:12px}
+  .field .hint{color:var(--muted);font-size:12px}
+  input,select{font:inherit;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:#fff;width:100%}
+  input:focus,select:focus{outline:2px solid #9cc1ff;border-color:var(--accent)}
+  h3{margin:16px 0 6px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  h3:first-child{margin-top:0}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .side{display:flex;flex-direction:column;gap:14px;position:sticky;top:62px}
+  .term{background:var(--term-bg);color:var(--term-ink);font:12px/1.35 ui-monospace,Consolas,monospace;height:440px;overflow:auto;padding:8px 10px;border-radius:8px;white-space:pre-wrap;word-break:break-word}
+  .term .tx{color:#7cc4ff} .term .err{color:#ff8a80} .term .info{color:#a5d6a7} .term .sys{color:#ffd180}
+  .cmdline{display:flex;gap:6px;margin-top:8px}
+  .cmdline input{font-family:ui-monospace,Consolas,monospace}
+  .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .quick button{padding:4px 8px;font-size:12px}
+  .note{background:#eef4ff;border:1px solid #cfe0ff;border-radius:6px;padding:8px 10px;color:#22406e;font-size:13px}
+  .note.warn{background:#fff6e5;border-color:#ffd99a;color:#6b4300}
+  #curve{width:100%;height:190px;display:block;border:1px solid var(--line);border-radius:6px;background:#fcfcfd}
+  textarea{width:100%;height:120px;font:12px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;padding:6px}
+  .count{background:var(--warn);color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-left:4px}
+  .dvt{border-collapse:collapse;width:100%;font-size:13px}
+  .dvt th,.dvt td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;white-space:nowrap}
+  .dvt th{color:var(--muted);font-weight:600}
+  .dvt tr.best td{background:#eef7ee}
+  .dvapply{padding:2px 6px;font-size:12px}
+  footer#pagefoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 4px 18px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin:0 16px}
+  footer#pagefoot nav{display:flex;gap:16px}
+  footer#pagefoot a{color:var(--muted)}
+  footer#pagefoot a:hover{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>oXs Konfigurator</h1>
+  <span><span id="dot" class="dot"></span><span id="status">Nicht verbunden</span></span>
+  <span id="version"></span>
+  <span class="spacer"></span>
+  <button id="btnDemo">Demo (ohne Gerät)</button>
+  <button id="btnConnect" class="primary">Verbinden</button>
+  <button id="btnDisconnect" disabled>Trennen</button>
+</header>
+
+<main>
+  <section>
+    <div id="demoNote" class="note" style="display:none;margin-bottom:10px">
+      <b>Demo-Modus:</b> Ein simulierter RP2040 antwortet wie die echte Firmware (DUMP, Befehle, Fehlermeldungen, SAVE mit Neustart). Gespeicherte Demo-Werte gehen beim Neuladen der Seite verloren.
+    </div>
+    <div id="nosupport" class="note warn" style="display:none;margin-bottom:10px">
+      Dieser Browser unterstützt keine Web-Serial-Schnittstelle. Für ein echtes Gerät bitte die Datei in <b>Google Chrome</b> oder <b>Microsoft Edge</b> öffnen. Der <b>Demo-Modus</b> funktioniert trotzdem.
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="panel">
+      <div id="form"></div>
+      <div class="actions">
+        <button id="btnRead" class="primary" disabled>Vom Gerät lesen</button>
+        <button id="btnSend" disabled>Änderungen senden<span id="chgCount" class="count" style="display:none"></span></button>
+        <button id="btnSave" class="danger" disabled>Speichern (SAVE) + Neustart</button>
+        <span class="spacer"></span>
+        <button id="btnReset">Änderungen verwerfen</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="panel">
+      <h3>Terminal</h3>
+      <div id="term" class="term"></div>
+      <div class="cmdline">
+        <input id="cmd" placeholder="Befehl, z. B. SENSMIN=50  (Enter = senden)" disabled>
+        <button id="btnCmd" disabled>Senden</button>
+      </div>
+      <div class="quick">
+        <button data-raw="\r" disabled>Konfig anzeigen</button>
+        <button data-cmd="?" disabled>Hilfe (?)</button>
+        <button data-cmd="FV" disabled>Messwerte (FV)</button>
+        <button data-cmd="PWM" disabled>PWM-Werte</button>
+        <button data-cmd="A" disabled>Lage/Vario</button>
+        <button data-cmd="G" disabled>GPS</button>
+        <button data-cmd="I2CSCAN" disabled title="Sucht alle Geräte am I2C-Bus und erkennt die Sensoren (ab Firmware 0.0.6)">I2C-Scan</button>
+        <button id="btnClear">Terminal leeren</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Konfiguration als Text</h3>
+      <textarea id="txt" placeholder="Hier erscheint die Konfiguration als Befehlsliste (KEY = WERT;). Du kannst auch einen DUMP hier einfügen und übernehmen."></textarea>
+      <div class="quick">
+        <button id="btnExport">Formular → Text</button>
+        <button id="btnImport">Text → Formular</button>
+        <button id="btnSaveFile">Als Datei speichern</button>
+        <button id="btnLoadFile">Datei laden</button>
+        <input type="file" id="file" accept=".txt,.cfg" style="display:none">
+      </div>
+    </div>
+  </aside>
+</main>
+<footer id="pagefoot">
+  <span>oXs Konfigurator</span>
+  <nav><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a></nav>
+</footer>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- page protection
+// 1) über unverschlüsseltes HTTP geladen? -> auf HTTPS wechseln (Web Serial geht ohnehin nur mit HTTPS)
+if (location.protocol==="http:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+  location.replace("https://" + location.hostname.replace(/^www\./,"") + location.pathname + location.search);
+}
+// 2) Nicht in fremde Seiten einbetten lassen (Schutz vor Clickjacking mit Zugriff auf die serielle Schnittstelle)
+if (window.top !== window.self) {
+  document.body.textContent = "";
+  const p=document.createElement("p"); p.style.cssText="font:16px system-ui;padding:20px";
+  p.append("Der oXs Konfigurator darf aus Sicherheitsgründen nicht eingebettet werden. ");
+  const a=document.createElement("a"); a.href=location.href; a.target="_top"; a.rel="noopener"; a.textContent="Direkt öffnen";
+  p.append(a); document.body.append(p);
+  throw new Error("framing blocked");
+}
+// ---------------------------------------------------------------- field definitions
+const range = (a,b) => Array.from({length:b-a+1},(_,i)=>a+i);
+const pinOpts = list => [...list.map(v=>[String(v),"GPIO "+v]), ["255","255 = aus"]];
+const chOpts  = () => [...range(1,16).map(v=>[String(v),"Kanal "+v]), ["255","255 = aus"]];
+const ALL = range(0,29);
+
+const TABS = [
+ { id:"rx", title:"Empfänger", groups:[
+   { title:"Protokoll", fields:[
+     {k:"PROTOCOL", label:"Rc-Protokoll", type:"select", opts:[
+        ["S","S – Sport (FrSky)"],["F","F – Fbus (FrSky)"],["B","B – Hub (FrSky)"],["C","C – CRSF / ELRS"],
+        ["H","H – Hott"],["M","M – Multiplex"],["2","2 – Sbus2 (Futaba)"],["J","J – Jeti Ex"],
+        ["E","E – Jeti Exbus"],["L","L – SRXL2 (Spektrum)"],["I","I – iBus (FlySky)"]]},
+     {k:"CRSFBAUD", label:"Baudrate", type:"int", min:9600, max:6000000, hint:"Wird passend zum Protokoll angezeigt"},
+   ]},
+   { title:"Anschlüsse", fields:[
+     {k:"PRI", label:"Primärer Kanal-Eingang", type:"select", opts:pinOpts(ALL), hint:"Meist 5, 9, 21, 25 (Exbus/Fbus/SRXL2: 0…29)"},
+     {k:"SEC", label:"Sekundärer Kanal-Eingang", type:"select", opts:pinOpts([1,13,17,29])},
+     {k:"TLM", label:"Telemetrie", type:"select", opts:pinOpts(ALL)},
+     {k:"SBUS_OUT", label:"Sbus-Ausgang", type:"select", opts:pinOpts(ALL)},
+   ]},
+   { title:"Failsafe", fields:[
+     {k:"FAILSAFE", label:"Failsafe-Modus", type:"select", opts:[["","(nicht ändern)"],["H","H – Hold"]], hint:"Feste Werte: Knopf „Failsafe-Werte setzen“"},
+   ]},
+ ]},
+ { id:"pins", title:"Sensor-Pins", groups:[
+   { title:"I2C (Baro, MPU6050, …)", fields:[
+     {k:"SDA", label:"SDA", type:"select", opts:pinOpts([2,6,10,14,18,22,26])},
+     {k:"SCL", label:"SCL", type:"select", opts:pinOpts([3,7,11,15,19,23,27])},
+   ]},
+   { title:"Weitere Eingänge/Ausgänge", fields:[
+     {k:"RGB", label:"RGB-LED", type:"select", opts:pinOpts(ALL)},
+     {k:"LOG", label:"Logger", type:"select", opts:pinOpts(ALL)},
+     {k:"HIGH", label:"Ausgang fest High (3,3 V)", type:"select", opts:pinOpts(ALL)},
+     {k:"LOW", label:"Ausgang fest Low (0 V)", type:"select", opts:pinOpts(ALL)},
+   ]},
+   { title:"Lora (SPI)", fields:[
+     {k:"SPI_CS", label:"CS", type:"select", opts:pinOpts(ALL)},
+     {k:"SPI_SCK", label:"SCK", type:"select", opts:pinOpts([10,14,26])},
+     {k:"SPI_MOSI", label:"MOSI", type:"select", opts:pinOpts([11,15,27])},
+     {k:"SPI_MISO", label:"MISO", type:"select", opts:pinOpts([8,12,24,28])},
+     {k:"SPI_BUSY", label:"BUSY", type:"select", opts:pinOpts(ALL)},
+   ]},
+ ]},
+ { id:"servo", title:"Servos", groups:[
+   { title:"Allgemein", fields:[
+     {k:"PWMHZ", label:"Servo-Frequenz (Hz)", type:"int", min:50, max:333, hint:"50…333 (gilt auch für Sequencer)"},
+   ]},
+   { title:"PWM-Ausgänge (GPIO je Kanal)", fields: range(1,16).map(i=>(
+     {k:"C"+i, label:"Kanal "+i, type:"select", opts:pinOpts(range(0,15))}))},
+ ]},
+ { id:"volt", title:"Spannung/Temp", groups:[
+   { title:"Spannungseingänge", fields: [1,2,3,4].map(i=>(
+     {k:"V"+i, label:"Spannung "+i, type:"select", opts:pinOpts([26,27,28,29])}))},
+   { title:"Skalierung (SCALE = 0: nicht senden)", fields: [1,2,3,4].map(i=>(
+     {k:"SCALE"+i, label:"Faktor "+i, type:"float"}))},
+   { title:"Offset", fields: [1,2,3,4].map(i=>(
+     {k:"OFFSET"+i, label:"Offset "+i, type:"float"}))},
+   { title:"Temperatur", fields:[
+     {k:"TEMP", label:"TMP36-Sensoren", type:"select", opts:[["0","0"],["1","1 (an V3)"],["2","2 (an V3 und V4)"],["255","255 = aus"]]},
+   ]},
+ ]},
+ { id:"vario", title:"Vario", groups:[
+   { title:"Empfindlichkeit", fields:[
+     {k:"SENSMIN", label:"Min-Empfindlichkeit", type:"int", min:1, max:1000, hint:"Kleine Vspeed-Änderungen (Standard 100)"},
+     {k:"SENSMAX", label:"Max-Empfindlichkeit", type:"int", min:1, max:1000, hint:"Große Vspeed-Änderungen (Standard 300)"},
+     {k:"SENSMINAT", label:"Min gilt bis (cm/s)", type:"int", min:1, max:1000, hint:"Standard 100"},
+     {k:"SENSMAXAT", label:"Max gilt ab (cm/s)", type:"int", min:1, max:1000, hint:"Standard 1000"},
+     {k:"SENSCH", label:"Kanal für Min-Empfindlichkeit", type:"select", opts:chOpts(), hint:"−100 % → 20 (ruhig), +100 % → 300 (schnell)"},
+   ], curve:true, patchNote:true},
+   { title:"Kompensation", fields:[
+     {k:"ACC", label:"Kanal Vspeed/Kompensation", type:"select", opts:chOpts()},
+   ]},
+ ]},
+ { id:"misc", title:"GPS/ESC/Sonst.", groups:[
+   { title:"GPS", fields:[
+     {k:"GPS_RX", label:"GPS Rx", type:"select", opts:pinOpts(ALL)},
+     {k:"GPS_TX", label:"GPS Tx", type:"select", opts:pinOpts(ALL)},
+     {k:"GPS", label:"GPS-Typ", type:"select", opts:[["","(nicht ändern)"],["U","U – Ublox (von oXs konfiguriert)"],["E","E – Ublox (extern konfiguriert)"],["C","C – CADIS"]]},
+   ]},
+   { title:"ESC", fields:[
+     {k:"ESC_PIN", label:"ESC-Telemetrie (Pin)", type:"select", opts:pinOpts(ALL)},
+     {k:"ESC_TYPE", label:"ESC-Typ", type:"select", opts:[["","(nicht ändern)"],["HW4","HW4 – Hobbywing V4"],["ZTW1","ZTW1 – ZTW Mantis"],["KON","KON – Kontronik"],["BLH","BLH – BlHeli"],["JETI","JETI – Jeti"]]},
+   ]},
+   { title:"Drehzahl", fields:[
+     {k:"RPM", label:"Drehzahl-Eingang (Pin)", type:"select", opts:pinOpts(ALL)},
+     {k:"RPM_MULT", label:"RPM-Multiplikator", type:"float", hint:"z. B. 0.5 = Drehzahl / 2"},
+   ]},
+   { title:"Sonstiges", fields:[
+     {k:"LOGBAUD", label:"Logger-Baudrate", type:"int", min:9600, max:1000000},
+     {k:"LED", label:"LED", type:"select", opts:[["N","N – normal"],["I","I – invertiert"]]},
+   ]},
+ ]},
+ { id:"divider", title:"Spannungsteiler", groups:[], custom:true },
+ { id:"gyro", title:"Gyro", groups:[
+   { title:"MPU6050 Kalibrierung", mpu:true },
+   { title:"Kanäle", fields:[
+     {k:"GMG", label:"Modus/Gain", type:"select", opts:chOpts()},
+     {k:"GSA", label:"Knüppel Querruder", type:"select", opts:chOpts()},
+     {k:"GSE", label:"Knüppel Höhenruder", type:"select", opts:chOpts()},
+     {k:"GSR", label:"Knüppel Seitenruder", type:"select", opts:chOpts()},
+   ]},
+   { title:"Verstärkung", fields:[
+     {k:"GGR", label:"Gain Roll", type:"int", min:-127, max:127},
+     {k:"GGP", label:"Gain Pitch", type:"int", min:-127, max:127},
+     {k:"GGY", label:"Gain Yaw", type:"int", min:-127, max:127},
+     {k:"GGT", label:"Gain über Knüppelweg", type:"select", opts:[["1","1 – voller Weg"],["2","2 – halber Weg"],["3","3 – Viertel"]]},
+     {k:"GMR", label:"Max. Drehrate", type:"select", opts:[["1","1 – sehr niedrig"],["2","2 – niedrig"],["3","3 – mittel"],["4","4 – hoch"]]},
+     {k:"GRE", label:"Knüppel-Rotation", type:"select", opts:[["1","1 – aus"],["2","2 – an"]]},
+     {k:"GST", label:"Stabilisieren-Modus", type:"select", opts:[["ON","ON"],["OFF","OFF (Hold statt Stabilisieren)"]]},
+   ]},
+   { title:"PID (9 Werte: kp ki kd für Quer, Höhe, Seite)", fields:[
+     {k:"PIDN", label:"PID normal", type:"text"},
+     {k:"PIDH", label:"PID hold", type:"text"},
+     {k:"PIDS", label:"PID stabilisieren", type:"text"},
+   ]},
+ ]},
+];
+
+const FIELDS = {};
+TABS.forEach(t=>t.groups.forEach(g=>(g.fields||[]).forEach(f=>FIELDS[f.k]=f)));
+// keys that DUMP omits when the value is 255 (pins and channels)
+const OMIT255 = Object.values(FIELDS).filter(f=>f.type==="select" && f.opts.some(o=>o[0]==="255")).map(f=>f.k);
+
+// ---------------------------------------------------------------- build form
+const $ = id => document.getElementById(id);
+const loaded = {};          // values last read from the device
+let activeTab = "rx";
+
+function buildForm(){
+  const tabs = $("tabs"), form = $("form");
+  TABS.forEach(t=>{
+    const b = document.createElement("button");
+    b.textContent = t.title; b.dataset.tab = t.id;
+    b.onclick = ()=>showTab(t.id);
+    tabs.appendChild(b);
+    const sec = document.createElement("div");
+    sec.id = "tab_"+t.id; sec.style.display="none";
+    t.groups.forEach(g=>{
+      const h = document.createElement("h3"); h.textContent = g.title; sec.appendChild(h);
+      if (g.patchNote){
+        const n=document.createElement("div"); n.className="note warn"; n.style.margin="0 0 10px";
+        const b=document.createElement("b"); b.textContent="Hinweis: ";
+        const a=document.createElement("a");
+        a.href="https://www.rc-network.de/threads/oxs-on-rp2040.11929246/post-13375065";
+        a.target="_blank"; a.rel="noopener noreferrer"; a.textContent="onki auf RCN";
+        n.append(b, "Nur einstellbar mit dem Patch von Reiner aka ", a, ".");
+        sec.appendChild(n);
+      }
+      if (g.fields){
+        const grid = document.createElement("div"); grid.className="grid";
+        g.fields.forEach(f=>grid.appendChild(buildField(f)));
+        sec.appendChild(grid);
+      }
+      if (g.curve){
+        const c = document.createElement("canvas"); c.id="curve"; c.style.marginTop="10px";
+        sec.appendChild(c);
+        const n = document.createElement("div"); n.className="hint"; n.style.cssText="color:var(--muted);font-size:12px;margin-top:4px";
+        n.textContent = "Kurve: Empfindlichkeit abhängig von der Vspeed-Änderung. Höher = schnellere Reaktion, niedriger = ruhigeres Vario.";
+        sec.appendChild(n);
+      }
+      if (g.mpu) buildMpu(sec);
+      if (g.buttons){
+        const q = document.createElement("div"); q.className="quick";
+        g.buttons.forEach(([cmd,label])=>{
+          const b=document.createElement("button"); b.textContent=label; b.dataset.cmd=cmd; b.disabled=true; b.className="devbtn";
+          q.appendChild(b);
+        });
+        sec.appendChild(q);
+      }
+    });
+    if (t.id==="rx"){
+      const q=document.createElement("div"); q.className="quick"; q.style.marginTop="8px";
+      const b=document.createElement("button"); b.textContent="Failsafe-Werte setzen (aktuelle Knüppelpositionen)"; b.dataset.cmd="SETFAILSAFE"; b.disabled=true; b.className="devbtn";
+      q.appendChild(b); sec.appendChild(q);
+    }
+    form.appendChild(sec);
+    if (t.custom) buildDivider(sec);
+  });
+  showTab(activeTab);
+}
+
+function buildField(f){
+  const w = document.createElement("div"); w.className="field"; w.id="w_"+f.k;
+  const l = document.createElement("label");
+  l.innerHTML = `<span>${f.label}</span><code>${f.k}</code>`;
+  w.appendChild(l);
+  let el;
+  if (f.type==="select"){
+    el = document.createElement("select");
+    if (!f.opts.some(o=>o[0]==="")) el.appendChild(new Option("(unbekannt)",""));
+    f.opts.forEach(([v,t])=>el.appendChild(new Option(t,v)));
+  } else {
+    el = document.createElement("input");
+    if (f.type==="int"){ el.type="number"; el.step="1"; if(f.min!=null)el.min=f.min; if(f.max!=null)el.max=f.max; }
+    else if (f.type==="float"){ el.type="text"; el.inputMode="decimal"; }
+    else el.type="text";
+  }
+  el.id = "f_"+f.k; el.dataset.key=f.k;
+  el.addEventListener("input", onFieldChange);
+  el.addEventListener("change", onFieldChange);
+  w.appendChild(el);
+  if (f.hint){ const h=document.createElement("div"); h.className="hint"; h.textContent=f.hint; w.appendChild(h); }
+  return w;
+}
+
+function showTab(id){
+  activeTab=id;
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active", b.dataset.tab===id));
+  TABS.forEach(t=>$("tab_"+t.id).style.display = t.id===id ? "" : "none");
+  if (id==="vario") drawCurve();
+}
+
+const getVal = k => { const el=$("f_"+k); if (k==="CRSFBAUD" && el.dataset.shown) return (crsfBaudMemo ?? "").trim(); return el.value.trim(); };
+function setVal(k,v){
+  const el=$("f_"+k); if(!el) return;
+  if (k==="CRSFBAUD" && el.dataset.shown){ crsfBaudMemo=v; return; }
+  if (el.tagName==="SELECT" && v!=="" && ![...el.options].some(o=>o.value===v)) el.appendChild(new Option(v,v));
+  el.value=v;
+}
+
+function normalize(k,v){
+  const f=FIELDS[k]; if(!f||v==="") return v;
+  if (f.type==="float"){ const n=parseFloat(v.replace(",",".")); return isNaN(n)? v : String(+n.toFixed(6)); }
+  if (f.type==="int"){ const n=parseInt(v,10); return isNaN(n)? v : String(n); }
+  if (f.type==="text") return v.replace(/\s+/g," ").toUpperCase();
+  return v.toUpperCase();
+}
+
+function changedKeys(){
+  return Object.keys(FIELDS).filter(k=>{
+    const v = normalize(k,getVal(k));
+    if (v==="") return false;
+    return v !== normalize(k, loaded[k] ?? "");
+  });
+}
+
+function onFieldChange(){
+  refreshChanged();
+  if (activeTab==="vario") drawCurve();
+}
+function refreshChanged(){
+  const ch = new Set(changedKeys());
+  Object.keys(FIELDS).forEach(k=>$("w_"+k).classList.toggle("changed", ch.has(k)));
+  const c=$("chgCount"); c.textContent=ch.size; c.style.display = ch.size? "" : "none";
+}
+
+
+// ---------------------------------------------------------------- baud rate per protocol
+// Values taken from the firmware sources. Only CRSF/ELRS has an adjustable baud rate (CRSFBAUD);
+// all other protocols use a fixed rate that is set in the firmware.
+const PROTO_BAUD = {
+  S:{baud:"57600",  note:"FrSky Sport – fest in der Firmware (8N1, invertiert)"},
+  F:{baud:"460800", note:"FrSky Fbus – fest in der Firmware (invertiert)"},
+  B:{baud:"9600",   note:"FrSky Hub – fest in der Firmware (invertiert)"},
+  C:{baud:null,     note:"CRSF / ELRS – einstellbar. Muss zur Einstellung im Empfänger passen (ELRS: meist 420000)"},
+  H:{baud:"19200",  note:"Hott – fest in der Firmware"},
+  M:{baud:"38400",  note:"Multiplex – fest in der Firmware"},
+  "2":{baud:"100000", note:"Futaba Sbus2 – fest in der Firmware (8E2)"},
+  J:{baud:"9700",   note:"Jeti Ex – fest in der Firmware (9 Bit, ungerade Parität, 2 Stoppbits)"},
+  E:{baud:"125000", note:"Jeti Exbus – fest in der Firmware"},
+  L:{baud:"115200", note:"Spektrum SRXL2 – Firmware erkennt die Baudrate automatisch (115200 / 400000)"},
+  I:{baud:"115200", note:"FlySky iBus – fest in der Firmware"},
+};
+const CRSF_BAUDS = ["115200","400000","416666","420000","921600","1870000","3750000","5250000"];
+const CRSF_DEFAULT = "420000";
+let crsfBaudMemo = null;   // keeps the CRSF value while another protocol is selected
+
+function setupProtoBaud(){
+  const inp=$("f_CRSFBAUD");
+  const dl=document.createElement("datalist"); dl.id="dl_crsfbaud";
+  CRSF_BAUDS.forEach(v=>dl.appendChild(new Option(v,v)));
+  inp.setAttribute("list","dl_crsfbaud"); inp.after(dl);
+  $("f_PROTOCOL").addEventListener("change", ()=>updateProtoBaud(true));
+  updateProtoBaud(false);
+}
+
+function updateProtoBaud(userChange){
+  const proto=getVal("PROTOCOL"), inp=$("f_CRSFBAUD"), w=$("w_CRSFBAUD"), hint=w.querySelector(".hint");
+  const info=PROTO_BAUD[proto];
+  const lbl=w.querySelector("label span");
+  if (!info){ inp.disabled=false; lbl.textContent="Baudrate"; hint.textContent="Wird passend zum Protokoll angezeigt"; return; }
+  if (info.baud===null){            // CRSF: editable
+    inp.disabled=false; inp.readOnly=false; inp.dataset.fixed="";
+    lbl.textContent="Baudrate (CRSFBAUD)";
+    if (inp.dataset.shown){ inp.value = crsfBaudMemo ?? (loaded.CRSFBAUD || CRSF_DEFAULT); inp.dataset.shown=""; }
+    if (userChange && !/^\d+$/.test(inp.value)) inp.value = loaded.CRSFBAUD || CRSF_DEFAULT;
+    hint.textContent=info.note;
+  } else {                          // fixed in firmware: show it, but never send it as CRSFBAUD
+    if (!inp.dataset.shown) crsfBaudMemo = inp.value;
+    inp.value=info.baud; inp.disabled=true; inp.dataset.shown="1";
+    lbl.textContent="Baudrate";
+    hint.textContent=info.note;
+  }
+  refreshChanged();
+}
+
+// ---------------------------------------------------------------- sensitivity curve
+function drawCurve(){
+  const c=$("curve"); if(!c) return;
+  const W=c.clientWidth||600, H=c.clientHeight||190, dpr=window.devicePixelRatio||1;
+  c.width=W*dpr; c.height=H*dpr;
+  const g=c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const smin=+getVal("SENSMIN")||100, smax=+getVal("SENSMAX")||300, at0=+getVal("SENSMINAT")||100, at1=+getVal("SENSMAXAT")||1000;
+  const L=44,R=12,T=12,B=28, xMax=Math.max(1200,at1*1.2), yMax=Math.max(320,smax*1.1,smin*1.1);
+  const X=v=>L+(W-L-R)*v/xMax, Y=v=>H-B-(H-T-B)*v/yMax;
+  g.strokeStyle="#e3e6ec"; g.fillStyle="#677085"; g.font="11px system-ui"; g.lineWidth=1;
+  for(let i=0;i<=4;i++){ const v=yMax*i/4; g.beginPath(); g.moveTo(L,Y(v)); g.lineTo(W-R,Y(v)); g.stroke(); g.fillText(Math.round(v),6,Y(v)+4); }
+  for(let i=0;i<=4;i++){ const v=xMax*i/4; g.fillText(Math.round(v)+(i===4?" cm/s":""),X(v)-10,H-8); }
+  if (getVal("SENSCH") && getVal("SENSCH")!=="255"){
+    g.fillStyle="rgba(31,111,235,.08)"; g.fillRect(L,Y(300),W-L-R,Y(20)-Y(300));
+    g.fillStyle="#1f6feb"; g.fillText("Kanal-Bereich für Min (20…300)",L+6,Y(300)+12);
+  }
+  g.strokeStyle="#1f6feb"; g.lineWidth=2.2; g.beginPath();
+  for(let px=0;px<=xMax;px+=xMax/200){
+    let s; if (px<=at0 || smin>=smax) s=smin; else if (px>=at1) s=smax; else s=smin+(smax-smin)*(px-at0)/(at1-at0);
+    px===0? g.moveTo(X(px),Y(s)) : g.lineTo(X(px),Y(s));
+  }
+  g.stroke();
+  if (!(at0<at1)) { g.fillStyle="#c62828"; g.fillText("SENSMINAT muss kleiner als SENSMAXAT sein",L+6,T+12); }
+  else if (smin>smax) { g.fillStyle="#c62828"; g.fillText("SENSMIN darf nicht größer als SENSMAX sein",L+6,T+12); }
+}
+window.addEventListener("resize", ()=>{ if(activeTab==="vario") drawCurve(); });
+
+// ---------------------------------------------------------------- parsing config text (DUMP format)
+function parseConfigText(text, fromDump){
+  const vals={};
+  if (fromDump) OMIT255.forEach(k=>vals[k]="255");   // DUMP leaves out unused pins/channels
+  if (fromDump) { vals.LED="N"; }
+  text.split(/[;\r\n]+/).forEach(part=>{
+    const m = part.match(/^\s*([A-Z_0-9]+)\s*=\s*(.*?)\s*$/i);
+    if(!m) return;
+    let k=m[1].toUpperCase(), v=m[2].trim();
+    if (k==="OFFSET") k="OFFSET4";            // firmware DUMP prints "OFFSET =" for offset 4
+    if (k==="ESC_TYPE" && v.toUpperCase()==="KONTRONIK") v="KON";
+    if (FIELDS[k]) vals[k]=normalize(k,v);
+  });
+  return vals;
+}
+function applyVals(vals, asLoaded){
+  Object.entries(vals).forEach(([k,v])=>{ setVal(k,v); if(asLoaded) loaded[k]=v; });
+  updateProtoBaud(false);
+  refreshChanged(); if(activeTab==="vario") drawCurve();
+}
+function formToText(){
+  return Object.keys(FIELDS).map(k=>[k,normalize(k,getVal(k))]).filter(([,v])=>v!=="").map(([k,v])=>`${k} = ${v};`).join("\n");
+}
+
+// ---------------------------------------------------------------- voltage divider calculator
+const E_SERIES = {
+  E12:[1.0,1.2,1.5,1.8,2.2,2.7,3.3,3.9,4.7,5.6,6.8,8.2],
+  E24:[1.0,1.1,1.2,1.3,1.5,1.6,1.8,2.0,2.2,2.4,2.7,3.0,3.3,3.6,3.9,4.3,4.7,5.1,5.6,6.2,6.8,7.5,8.2,9.1],
+  E96:[1.00,1.02,1.05,1.07,1.10,1.13,1.15,1.18,1.21,1.24,1.27,1.30,1.33,1.37,1.40,1.43,1.47,1.50,1.54,1.58,1.62,1.65,1.69,1.74,1.78,1.82,1.87,1.91,1.96,2.00,2.05,2.10,2.15,2.21,2.26,2.32,2.37,2.43,2.49,2.55,2.61,2.67,2.74,2.80,2.87,2.94,3.01,3.09,3.16,3.24,3.32,3.40,3.48,3.57,3.65,3.74,3.83,3.92,4.02,4.12,4.22,4.32,4.42,4.53,4.64,4.75,4.87,4.99,5.11,5.23,5.36,5.49,5.62,5.76,5.90,6.04,6.19,6.34,6.49,6.65,6.81,6.98,7.15,7.32,7.50,7.68,7.87,8.06,8.25,8.45,8.66,8.87,9.09,9.31,9.53,9.76]
+};
+const ADC_MV_PER_STEP = 3300/4095;
+function eValues(series, minOhm, maxOhm){
+  const out=[];
+  for (let dec=1; dec<=1e7; dec*=10) E_SERIES[series].forEach(m=>{ const v=Math.round(m*dec*100)/100; if(v>=minOhm && v<=maxOhm) out.push(v); });
+  return out;
+}
+function fmtR(o){ if(o>=1e6) return +(o/1e6).toFixed(3)+" MΩ"; if(o>=1e3) return +(o/1e3).toFixed(3)+" kΩ"; return +o.toFixed(1)+" Ω"; }
+function parseR(s){
+  s=String(s).trim().replace(",",".").replace(/\s+/g,"").replace(/Ω|ohm/gi,"");
+  const m=s.match(/^(\d*\.?\d+)([kKmM]?)(\d*)$/); if(!m) return NaN;
+  // also allows "4k7" style
+  let v=parseFloat(m[1]+(m[3]?"."+m[3]:"")); if(m[3] && m[1].includes(".")) return NaN;
+  if (/k/i.test(m[2])) v*=1e3; else if (m[2]==="M") v*=1e6; else if (m[2]==="m") v*=1e6;
+  return v;
+}
+const fmtF = f => (+f.toFixed(4)).toString();
+
+function buildDivider(sec){
+  sec.innerHTML = `
+  <div class="note" style="margin-bottom:12px">
+    Der RP2040 darf an den Spannungseingängen (GPIO 26…29) höchstens <b>3,3 V</b> sehen, empfohlen sind <b>max. 3,0 V</b>.
+    oXs rechnet: <code>Spannung = Pin-Spannung × SCALE − OFFSET</code>. Bei einem Teiler ist <code>SCALE = (R1 + R2) / R2</code>.
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:14px;align-items:start">
+    <div>
+      <h3>1. Teiler aus Eingangsspannung berechnen</h3>
+      <div class="grid">
+        <div class="field"><label><span>Max. Eingangsspannung (V)</span></label><input id="dv_vin" value="12.6" inputmode="decimal"><div class="hint">z. B. 3S LiPo voll = 12,6 V</div></div>
+        <div class="field"><label><span>Max. Spannung am Pin (V)</span></label><input id="dv_vmax" value="3.0" inputmode="decimal"><div class="hint">Sicherheitsabstand zu 3,3 V</div></div>
+        <div class="field"><label><span>Widerstandsreihe</span></label><select id="dv_series"><option selected>E12</option><option>E24</option><option>E96</option></select></div>
+        <div class="field"><label><span>R2 fest vorgeben (optional)</span></label><input id="dv_r2fix" placeholder="z. B. 10k oder 4k7"><div class="hint">leer = R2 frei wählen</div></div>
+      </div>
+      <div id="dv_ideal" style="margin:8px 8px 6px"></div>
+      <div style="overflow:auto"><table id="dv_table" class="dvt"></table></div>
+
+      <h3>2. Eigene Widerstände prüfen</h3>
+      <div class="grid">
+        <div class="field"><label><span>R1 (oben, zur Spannung)</span></label><input id="dv_r1" value="33k"></div>
+        <div class="field"><label><span>R2 (unten, nach Masse)</span></label><input id="dv_r2" value="10k"></div>
+      </div>
+      <div id="dv_manual" style="margin:6px 8px"></div>
+
+      <h3>3. Feinabgleich mit Multimeter (optional)</h3>
+      <div class="grid">
+        <div class="field"><label><span>Aktueller SCALE-Wert</span></label><input id="dv_cur" inputmode="decimal" placeholder="z. B. 4.3"></div>
+        <div class="field"><label><span>oXs zeigt an (V)</span></label><input id="dv_shown" inputmode="decimal" placeholder="z. B. 12.31"></div>
+        <div class="field"><label><span>Multimeter misst (V)</span></label><input id="dv_real" inputmode="decimal" placeholder="z. B. 12.48"></div>
+      </div>
+      <div id="dv_cal" style="margin:6px 8px"></div>
+    </div>
+    <div>
+      <svg id="dv_svg" viewBox="0 0 240 300" style="width:100%;border:1px solid var(--line);border-radius:6px;background:#fcfcfd"></svg>
+      <div class="hint" style="color:var(--muted);font-size:12px;margin-top:6px">Tipp: Für ein ruhigeres Signal kann ein Kondensator (z. B. 100 nF) parallel zu R2 helfen.</div>
+    </div>
+  </div>`;
+  ["dv_vin","dv_vmax","dv_series","dv_r2fix","dv_r1","dv_r2","dv_cur","dv_shown","dv_real"].forEach(id=>{
+    $(id).addEventListener($(id).tagName==="SELECT" ? "change" : "input", calcDivider);
+  });
+  calcDivider();
+}
+
+function applyBtns(scale, compact){
+  const f=fmtF(scale);
+  if (compact) return [1,2,3,4].map(i=>`<button class="dvapply" data-compact="1" title="Faktor als SCALE${i} übernehmen" data-scale="${f}" data-ch="${i}">${i}</button>`).join(" ");
+  return [1,2,3,4].map(i=>`<button class="dvapply" data-scale="${f}" data-ch="${i}">→ SCALE${i}</button>`).join(" ");
+}
+
+function divRow(r1,r2,vin){
+  const scale=(r1+r2)/r2, vpin=vin/scale, iMa=vin/(r1+r2)*1000, res=ADC_MV_PER_STEP*scale;
+  return {r1,r2,scale,vpin,iMa,res};
+}
+
+function calcDivider(){
+  const num = id => parseFloat(String($(id).value).replace(",","."));
+  const vin=num("dv_vin"), vmax=num("dv_vmax"), series=$("dv_series").value, r2fix=parseR($("dv_r2fix").value);
+  const ideal=$("dv_ideal"), tbl=$("dv_table");
+  tbl.innerHTML="";
+  if (!(vin>0) || !(vmax>0)){ ideal.innerHTML='<span style="color:var(--err)">Bitte Spannungen eingeben.</span>'; drawDivSvg(); return; }
+  if (vmax>3.3) ideal.innerHTML='<span style="color:var(--err)">Achtung: mehr als 3,3 V am Pin beschädigt den RP2040!</span>';
+  else if (vin<=vmax){
+    ideal.innerHTML=`<b>Kein Teiler nötig</b> – ${vin} V liegt schon unter ${vmax} V. Pin direkt anschließen, Faktor <b>1</b>. ${applyBtns(1)}`;
+    drawDivSvg(); bindApply(); return;
+  } else {
+    const k=vin/vmax;
+    ideal.innerHTML=`Mindest-Teilerfaktor: <b>${fmtF(k)}</b> (also R1 ≥ ${fmtF(k-1)} × R2). Vorschläge aus der ${series}-Reihe:`;
+  }
+  if (vin<=vmax) { drawDivSvg(); return; }
+  // candidates
+  const r2list = r2fix>0 ? [r2fix] : eValues(series, 2200, 47000);
+  const r1all = eValues(series, 100, 2e6);
+  const cands=[];
+  r2list.forEach(r2=>{
+    const r1min = r2*(vin/vmax-1);
+    const r1 = r1all.find(v=>v>=r1min-1e-9);
+    if (r1) cands.push(divRow(r1,r2,vin));
+  });
+  // best use of ADC range first, prefer R2 around 10k on ties
+  cands.sort((a,b)=> (b.vpin-a.vpin) || (Math.abs(Math.log(a.r2/10000))-Math.abs(Math.log(b.r2/10000))));
+  const seen=new Set(), best=[];
+  for (const c of cands){ const key=c.scale.toFixed(3); if(seen.has(key)) continue; seen.add(key); best.push(c); if(best.length>=6) break; }
+  tbl.innerHTML = `<tr><th>R1 (oben)</th><th>R2 (unten)</th><th>Pin bei ${vin} V</th><th>Faktor SCALE</th><th>Auflösung</th><th>Strom</th><th>Als SCALE …</th></tr>`+
+    best.map((c,i)=>`<tr${i===0?' class="best"':''}><td>${fmtR(c.r1)}</td><td>${fmtR(c.r2)}</td><td>${c.vpin.toFixed(3)} V</td><td><b>${fmtF(c.scale)}</b></td><td>${c.res.toFixed(1)} mV</td><td>${c.iMa<0.01?c.iMa.toFixed(4):c.iMa.toFixed(2)} mA</td><td>${applyBtns(c.scale,true)}</td></tr>`).join("");
+  if (!best.length) tbl.innerHTML='<tr><td>Keine passende Kombination gefunden.</td></tr>';
+
+  // manual check
+  const r1=parseR($("dv_r1").value), r2=parseR($("dv_r2").value), man=$("dv_manual");
+  if (r1>=0 && r2>0){
+    const c=divRow(r1,r2,vin);
+    let warn="";
+    if (c.vpin>3.3) warn=`<div style="color:var(--err)">⚠ ${c.vpin.toFixed(2)} V am Pin – zu hoch, RP2040 kann beschädigt werden!</div>`;
+    else if (c.vpin>vmax) warn=`<div style="color:var(--warn)">⚠ ${c.vpin.toFixed(2)} V am Pin – über deinem Grenzwert von ${vmax} V.</div>`;
+    if (r1+r2>200000) warn+=`<div style="color:var(--warn)">Hinweis: Gesamtwiderstand über 200 kΩ – die ADC-Messung kann ungenau werden.</div>`;
+    if (c.iMa>2) warn+=`<div style="color:var(--warn)">Hinweis: ${c.iMa.toFixed(1)} mA Dauerstrom – belastet den Akku unnötig, größere Widerstände wählen.</div>`;
+    man.innerHTML=`Faktor SCALE = (${fmtR(r1)} + ${fmtR(r2)}) / ${fmtR(r2)} = <b style="font-size:16px">${fmtF(c.scale)}</b> &nbsp; · Pin bei ${vin} V: ${c.vpin.toFixed(3)} V · max. messbar: ${(3.3*c.scale).toFixed(2)} V · Auflösung ${c.res.toFixed(1)} mV<br>${warn}<div style="margin-top:6px">${applyBtns(c.scale)}</div>`;
+  } else man.innerHTML='<span style="color:var(--muted)">Widerstände eingeben, z. B. 33k, 4k7, 100k, 1M</span>';
+
+  // calibration
+  const cur=num("dv_cur"), shown=num("dv_shown"), real=num("dv_real"), cal=$("dv_cal");
+  if (cur>0 && shown>0 && real>0){
+    const f=cur*real/shown;
+    cal.innerHTML=`Korrigierter Faktor: <b style="font-size:16px">${fmtF(f)}</b> (${((real/shown-1)*100).toFixed(2)} %) <div style="margin-top:6px">${applyBtns(f)}</div>`;
+  } else cal.innerHTML='<span style="color:var(--muted)">Alle drei Werte eingeben: neuer Faktor = alter Faktor × Multimeter ÷ Anzeige</span>';
+
+  drawDivSvg(best[0]);
+  bindApply();
+}
+
+function bindApply(){
+  document.querySelectorAll(".dvapply").forEach(b=>b.onclick=()=>{
+    const ch=b.dataset.ch, f=b.dataset.scale;
+    setVal("SCALE"+ch, f); refreshChanged();
+    log(`SCALE${ch} = ${f} ins Formular übernommen (Reiter Spannung/Temp). Mit „Änderungen senden“ und SAVE ans Gerät übertragen.\n`,"sys");
+    const label=b.dataset.compact? ch : "→ SCALE"+ch;
+    b.textContent="✓"+(b.dataset.compact?"":" SCALE"+ch); setTimeout(()=>b.textContent=label,1500);
+  });
+}
+
+function drawDivSvg(c){
+  const s=$("dv_svg"); if(!s) return;
+  const vinNum=parseFloat(String($("dv_vin").value).replace(",",".")); const vin = isFinite(vinNum) ? String(vinNum) : "?";   // number only – never raw input into innerHTML
+  const r1 = c? fmtR(c.r1) : "R1", r2 = c? fmtR(c.r2) : "R2", vp = c? c.vpin.toFixed(2)+" V" : "";
+  s.innerHTML=`
+   <style>text{font:12px system-ui;fill:#1d2330}.m{fill:#677085;font-size:11px}</style>
+   <line x1="80" y1="20" x2="80" y2="60" stroke="#1d2330" stroke-width="2"/>
+   <circle cx="80" cy="20" r="4" fill="#c62828"/><text x="92" y="24">+ ${vin} V (Akku)</text>
+   <rect x="68" y="60" width="24" height="60" fill="#fff" stroke="#1d2330" stroke-width="2"/><text x="100" y="88">R1</text><text x="100" y="103" class="m">${r1}</text>
+   <line x1="80" y1="120" x2="80" y2="170" stroke="#1d2330" stroke-width="2"/>
+   <circle cx="80" cy="145" r="4" fill="#1f6feb"/><line x1="80" y1="145" x2="170" y2="145" stroke="#1f6feb" stroke-width="2"/>
+   <text x="150" y="137">GPIO 26…29</text><text x="150" y="162" class="m">${vp}</text>
+   <rect x="68" y="170" width="24" height="60" fill="#fff" stroke="#1d2330" stroke-width="2"/><text x="100" y="198">R2</text><text x="100" y="213" class="m">${r2}</text>
+   <line x1="80" y1="230" x2="80" y2="262" stroke="#1d2330" stroke-width="2"/>
+   <line x1="62" y1="262" x2="98" y2="262" stroke="#1d2330" stroke-width="2"/><line x1="68" y1="269" x2="92" y2="269" stroke="#1d2330" stroke-width="2"/><line x1="74" y1="276" x2="86" y2="276" stroke="#1d2330" stroke-width="2"/>
+   <text x="104" y="273">GND (Masse)</text>`;
+}
+
+// ---------------------------------------------------------------- MPU6050 calibration (gyro tab)
+let accCalib = { running:false, count:0, collecting:false, rows:[], norm:"" };
+function buildMpu(sec){
+  const d=document.createElement("div");
+  d.innerHTML = `
+  <div class="note" style="margin-bottom:10px">Kalibrieren geht nur mit angeschlossenem MPU6050. Nach jeder Kalibrierung mit <b>SAVE</b> speichern.</div>
+  <div class="grid">
+    <div class="field">
+      <label><span>Gyro kalibrieren</span><code>MPUCAL=G</code></label>
+      <button class="primary" id="gyro_cal" disabled>Gyro kalibrieren</button>
+      <div class="hint" id="gyro_hint">Modell ruhig hinstellen. Nach dem Klick läuft ein Countdown von 3 s – Tisch, Maus und Tastatur dann nicht berühren.</div>
+    </div>
+    <div class="field">
+      <label><span>Einbaulage</span><code>MPUORI</code></label>
+      <div style="display:flex;gap:6px">
+        <button class="devbtn" data-cmd="MPUORI=H" disabled>Horizontal</button>
+        <button class="devbtn" data-cmd="MPUORI=V" disabled>Vertikal (Nase oben)</button>
+      </div>
+      <div class="hint">Modell in der jeweiligen Lage ruhig halten.</div>
+    </div>
+  </div>
+  <h3 style="margin-top:14px">Beschleunigungssensor kalibrieren (MPUCAL=A)</h3>
+  <ol style="margin:4px 0 8px 18px;padding:0;color:var(--ink)">
+    <li><b>Start</b> drücken.</li>
+    <li>Sensor in eine Lage bringen, ruhig halten, <b>Messung</b> drücken. In möglichst vielen verschiedenen Lagen wiederholen (mind. 20, max. 200).</li>
+    <li><b>Beenden</b> drücken. Die Messwerte erscheinen unten. Als Datei speichern und in <b>Magneto 1.2</b> (Ordner <code>doc</code>) laden, „Norm“ eintragen, „Calibrate“.</li>
+    <li>Die 12 Werte aus Magneto unten eintragen und <b>MPUACC senden</b>, danach SAVE.</li>
+  </ol>
+  <div class="quick">
+    <button class="devbtn" id="acc_start" data-cmd="MPUCAL=A" disabled>1. Start</button>
+    <button class="devbtn primary" id="acc_meas" data-raw="\\r" disabled>2. Messung</button>
+    <button class="devbtn" id="acc_end" data-cmd="MPUCAL=E" disabled>3. Beenden</button>
+    <span id="acc_status" style="align-self:center;color:var(--muted)">nicht gestartet</span>
+  </div>
+  <div class="field" style="padding-left:0;padding-right:0">
+    <label><span>Messwerte für Magneto <span id="acc_norm" style="font-weight:400;color:var(--muted)"></span></span></label>
+    <textarea id="acc_rows" placeholder="Erscheint nach „Beenden“"></textarea>
+    <div class="quick"><button id="acc_save">Messwerte als .txt speichern</button><button id="acc_copy">Kopieren</button></div>
+  </div>
+  <div class="field" style="padding-left:0;padding-right:0">
+    <label><span>12 Werte aus Magneto</span><code>MPUACC</code></label>
+    <input id="acc_param" placeholder="b1 b2 b3  A11 A12 A13  A21 A22 A23  A31 A32 A33 (mit Leerzeichen getrennt)">
+    <div class="quick"><button class="devbtn" id="acc_send" disabled>MPUACC senden</button><span id="acc_pcount" class="hint" style="align-self:center;color:var(--muted)"></span></div>
+  </div>`;
+  sec.appendChild(d);
+  const $ = id => d.querySelector("#"+id);   // section is not yet in the document while building
+  const st=()=>{ $("acc_status").textContent = accCalib.running ? `läuft – ${accCalib.count} Messung(en)` + (accCalib.count<20?" (noch mind. "+(20-accCalib.count)+")":" ✓ genug") : (accCalib.count? `beendet – ${accCalib.count} Messungen`:"nicht gestartet"); };
+  $("acc_start").addEventListener("click",()=>{ accCalib={running:true,count:0,collecting:false,rows:[],norm:""}; st(); });
+  $("acc_meas").addEventListener("click",()=>{ if(accCalib.running){ accCalib.count++; st(); } });
+  $("acc_end").addEventListener("click",()=>{ accCalib.running=false; accCalib.collecting=true; accCalib.rows=[]; st();
+    setTimeout(()=>{ accCalib.collecting=false; }, 3000); });
+  $("acc_save").onclick=()=>{ const t=$("acc_rows").value.trim(); if(!t) return;
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([t+"\n"],{type:"text/plain"})); a.download="mpu_acc_messwerte.txt"; a.click(); };
+  $("acc_copy").onclick=()=>{ navigator.clipboard && navigator.clipboard.writeText($("acc_rows").value); };
+  const pc=()=>{ const n=$("acc_param").value.trim().replace(/,/g,".").split(/\s+/).filter(Boolean); $("acc_pcount").textContent = n.length? `${n.length}/12 Werte`+(n.length===12 && n.every(x=>!isNaN(+x))?" ✓":"") : ""; return n; };
+  $("acc_param").addEventListener("input",pc);
+  let gyroTimer=null;
+  $("gyro_cal").addEventListener("click",()=>{
+    const b=$("gyro_cal");
+    if (gyroTimer){ clearInterval(gyroTimer); gyroTimer=null; b.textContent="Gyro kalibrieren"; log("Gyro-Kalibrierung abgebrochen.\n","sys"); return; }
+    let n=3; b.textContent=`Hände weg … ${n}  (klicken = abbrechen)`;
+    gyroTimer=setInterval(()=>{
+      n--;
+      if (n>0){ b.textContent=`Hände weg … ${n}  (klicken = abbrechen)`; return; }
+      clearInterval(gyroTimer); gyroTimer=null; b.textContent="Gyro kalibrieren";
+      sendCmd("MPUCAL=G");
+    },1000);
+  });
+  $("acc_send").onclick=()=>{ const n=pc(); if(n.length!==12 || n.some(x=>isNaN(+x))){ alert("Bitte genau 12 Zahlen eingeben (Dezimalpunkt, mit Leerzeichen getrennt)."); return; } sendCmd("MPUACC="+n.join(" ")); };
+}
+function mpuOnLine(clean){
+  if (!accCalib.collecting) return;
+  const nm=clean.match(/Norm to use in MAGNETO 1\.2 is (\d+)/);
+  if (nm){ accCalib.norm=nm[1]; $("acc_norm").textContent="(Norm für Magneto: "+nm[1]+")"; }
+  const m=clean.trim().match(/^(-?\d+)\s+(-?\d+)\s+(-?\d+)$/);
+  if (m){ accCalib.rows.push(m.slice(1).join(" ")); $("acc_rows").value=accCalib.rows.join("\n"); }
+}
+
+// ---------------------------------------------------------------- terminal
+const term=$("term");
+function log(text, cls){
+  const atEnd = term.scrollTop+term.clientHeight >= term.scrollHeight-20;
+  const s=document.createElement("span"); if(cls) s.className=cls; s.textContent=text;
+  term.appendChild(s);
+  while (term.childNodes.length>4000) term.removeChild(term.firstChild);
+  if (atEnd) term.scrollTop=term.scrollHeight;
+}
+$("btnClear").onclick=()=>term.textContent="";
+
+// ---------------------------------------------------------------- serial
+let port=null, reader=null, writer=null, connected=false, wantReconnect=false;
+let lineBuf="", capture=null;
+
+function setStatus(text, state){
+  $("status").textContent=text;
+  $("dot").className="dot"+(state?(" "+state):"");
+}
+function setConnectedUI(on){
+  connected=on;
+  $("btnConnect").disabled=on || !("serial" in navigator); $("btnDisconnect").disabled=!on; $("btnDemo").disabled=on;
+  ["btnRead","btnSend","btnSave","cmd","btnCmd"].forEach(id=>$(id).disabled=!on);
+  document.querySelectorAll("[data-cmd],[data-raw]").forEach(b=>b.disabled=!on);
+  if ($("acc_send")) $("acc_send").disabled=!on;
+  if ($("gyro_cal")) $("gyro_cal").disabled=!on;
+}
+
+async function openPort(p){
+  port=p;
+  await port.open({ baudRate:115200 });
+  try { await port.setSignals({ dataTerminalReady:true, requestToSend:true }); } catch(e){}
+  writer = port.writable.getWriter();
+  setConnectedUI(true); setStatus("Verbunden","on");
+  log("\n--- verbunden ---\n","sys");
+  readLoop();
+  // ask for config once the device is listening
+  setTimeout(()=>{ if(connected) readFromDevice(); }, 600);
+}
+
+async function connect(){
+  if (!("serial" in navigator)) return;
+  try{
+    const p = await navigator.serial.requestPort({ filters:[{ usbVendorId:0x2E8A }] }); // Raspberry Pi RP2040
+    await openPort(p);
+  }catch(e){
+    if (e.name!=="NotFoundError") { log("Fehler beim Verbinden: "+e.message+"\n","err"); setStatus("Fehler","" ); }
+  }
+}
+
+async function disconnect(manual=true){
+  wantReconnect = !manual && wantReconnect;
+  try{ if(reader){ await reader.cancel(); } }catch(e){}
+  try{ if(writer){ writer.releaseLock(); } }catch(e){}
+  try{ if(port){ await port.close(); } }catch(e){}
+  reader=null; writer=null;
+  setConnectedUI(false);
+  if (manual){ setStatus("Nicht verbunden",""); log("\n--- getrennt ---\n","sys"); }
+}
+
+async function readLoop(){
+  const dec = new TextDecoder();
+  while (port && port.readable){
+    try{
+      reader = port.readable.getReader();
+      while(true){
+        const {value,done} = await reader.read();
+        if (done) break;
+        onData(dec.decode(value,{stream:true}));
+      }
+    }catch(e){
+      // device vanished (e.g. reboot after SAVE)
+      break;
+    }finally{
+      try{ reader && reader.releaseLock(); }catch(e){}
+    }
+    break;
+  }
+  if (connected){
+    await disconnect(false);
+    if (wantReconnect){ setStatus("Gerät startet neu – warte …","busy"); log("\n--- Verbindung verloren, warte auf Neustart ---\n","sys");
+      if (demoMode){ wantReconnect=false; setTimeout(async()=>{ demoCfg={...demoSaved}; log("--- Demo-Gerät wieder da, verbinde neu ---\n","sys"); await openPort(makeDemoPort()); setStatus("Demo verbunden","on"); }, 2000); }
+    }
+    else { setStatus("Verbindung verloren",""); log("\n--- Verbindung verloren ---\n","sys"); }
+  }
+}
+
+function onData(chunk){
+  lineBuf += chunk;
+  let i;
+  while ((i=lineBuf.indexOf("\n"))>=0){
+    const line = lineBuf.slice(0,i+1); lineBuf=lineBuf.slice(i+1);
+    handleLine(line);
+  }
+  if (lineBuf.length>0 && !capture){ /* partial line, shown when complete */ }
+}
+
+function handleLine(line){
+  const clean=line.replace(/\r/g,"");
+  const isErr=/error/i.test(clean);
+  log(clean, isErr?"err":(/saved|modified|Dump of/i.test(clean)?"info":""));
+  mpuOnLine(clean);
+  const vm = clean.match(/Version\s*=\s*(.+?)\s*$/);
+  if (vm) $("version").textContent = "Firmware: "+vm[1];
+  if (capture){ capture.text += clean; clearTimeout(capture.timer); capture.timer=setTimeout(capture.finish, 350); }
+}
+
+async function sendRaw(s){
+  if (!writer) return;
+  await writer.write(new TextEncoder().encode(s));
+}
+async function sendCmd(cmd){
+  log("> "+cmd+"\n","tx");
+  await sendRaw(cmd+"\n");
+}
+
+function readFromDevice(){
+  return new Promise(async resolve=>{
+    capture = { text:"", timer:null, finish:()=>{
+      const t=capture.text; capture=null;
+      const start=t.indexOf("Dump of the config");
+      if (start<0){ log("Keine Konfiguration empfangen.\n","err"); return resolve(false); }
+      const vals = parseConfigText(t.slice(start), true);
+      Object.keys(loaded).forEach(k=>delete loaded[k]);
+      applyVals(vals, true);
+      $("txt").value = t.slice(t.indexOf("\n",start)+1).trim();
+      log("✓ Konfiguration übernommen ("+Object.keys(vals).length+" Werte)\n","info");
+      resolve(true);
+      if (!$("version").textContent) setTimeout(()=>{ if(connected) sendRaw("\r\n"); }, 200); // overview shows the version
+    }};
+    capture.timer=setTimeout(capture.finish, 2500);
+    await sendCmd("DUMP");
+  });
+}
+
+async function sendChanges(){
+  const keys=changedKeys();
+  if (!keys.length){ log("Keine Änderungen zu senden.\n","sys"); return; }
+  const v=k=>normalize(k,getVal(k));
+  // a few plausibility checks before sending
+  const smin=+v("SENSMIN"), smax=+v("SENSMAX"), a0=+v("SENSMINAT"), a1=+v("SENSMAXAT");
+  if (smin && smax && smin>smax){ alert("SENSMIN darf nicht größer als SENSMAX sein."); return; }
+  if (a0 && a1 && a0>=a1){ alert("SENSMINAT muss kleiner als SENSMAXAT sein."); return; }
+  const cmds = keys.map(k=>`${k}=${v(k)}`);
+  // send in chunks to stay well inside the firmware line buffer
+  for (let i=0;i<cmds.length;i+=20) await sendCmd(cmds.slice(i,i+20).join(";"));
+  keys.forEach(k=>loaded[k]=v(k));
+  refreshChanged();
+  log("✓ "+keys.length+" Wert(e) gesendet – noch nicht gespeichert! Mit SAVE dauerhaft übernehmen.\n","info");
+}
+
+async function saveDevice(){
+  if (changedKeys().length && confirm("Es gibt noch nicht gesendete Änderungen. Zuerst senden?")) await sendChanges();
+  if (!confirm("Konfiguration im RP2040 speichern?\nDas Gerät startet danach neu, die Verbindung wird kurz unterbrochen.")) return;
+  wantReconnect=true;
+  await sendCmd("SAVE");
+}
+
+// reconnect automatically after the reboot caused by SAVE
+if ("serial" in navigator){
+  navigator.serial.addEventListener("connect", async e=>{
+    if (!wantReconnect || connected) return;
+    wantReconnect=false;
+    log("--- Gerät wieder da, verbinde neu ---\n","sys");
+    await new Promise(r=>setTimeout(r,800));
+    try{ await openPort(e.target); }catch(err){ log("Neu verbinden fehlgeschlagen: "+err.message+" – bitte „Verbinden“ klicken.\n","err"); setStatus("Nicht verbunden",""); }
+  });
+} else {
+  $("nosupport").style.display="";
+  $("btnConnect").disabled=true;
+}
+
+// ---------------------------------------------------------------- demo mode (simulated RP2040, no hardware needed)
+let demoMode=false;
+let demoAcc={running:false,rows:[]};
+const DEMO_DEFAULT = {
+  C1:"0",C2:"1",C3:"2",C4:"3",PRI:"5",TLM:"0",SDA:"2",SCL:"3",V1:"26",V2:"27",RGB:"16",
+  PROTOCOL:"S",CRSFBAUD:"420000",PWMHZ:"50",
+  SCALE1:"1",SCALE2:"1",SCALE3:"1",SCALE4:"1",OFFSET1:"0",OFFSET2:"0",OFFSET3:"0",OFFSET4:"0",
+  SENSMIN:"100",SENSMAX:"300",SENSMINAT:"100",SENSMAXAT:"1000",LED:"N"
+};
+let demoSaved = {...DEMO_DEFAULT};   // what is "in flash"
+let demoCfg   = {...DEMO_DEFAULT};   // what is in RAM
+
+function demoValidate(k,v){
+  const n=Number(v), isInt=/^-?\d+$/.test(v);
+  const pin = /^(PRI|SEC|TLM|SBUS_OUT|GPS_RX|GPS_TX|RPM|SDA|SCL|RGB|LOG|ESC_PIN|SPI_[A-Z]+|HIGH|LOW|V[1-4]|C\d{1,2})$/;
+  if (pin.test(k)) return (isInt && (n<=29 || n===255)) ? null : "pin must be in range 0...29 or 255";
+  if (/^(SENSMIN|SENSMAX|SENSMINAT|SENSMAXAT)$/.test(k)) return (isInt && n>=1 && n<=1000) ? null : "value must be in range 1...1000";
+  if (/^(SENSCH|ACC|GMG|GSA|GSE|GSR)$/.test(k)) return (isInt && ((n>=1&&n<=16)||n===255)) ? null : "channel must be 1...16 or 255";
+  if (k==="PWMHZ") return (isInt && n>=50 && n<=333) ? null : "PWMHZ must be in range 50...333";
+  if (/^(SCALE|OFFSET)[1-4]$/.test(k) || k==="RPM_MULT") return isNaN(n) ? "value is not a valid float" : null;
+  if (k==="PROTOCOL") return /^[SFBCHM2JELI]$/.test(v) ? null : "invalid protocol";
+  if (FIELDS[k] || ["DEBUGTLM","FAILSAFE"].includes(k)) return null;
+  return "unknown command";
+}
+
+function demoDump(){
+  const order = Object.keys(FIELDS);
+  let s = "Dump of the config; can be used to copy, edit, paste\n";
+  order.forEach(k=>{
+    const v=demoCfg[k]; if (v===undefined || v==="") return;
+    if (OMIT255.includes(k) && v==="255") return;
+    let key=k, val=v;
+    if (/^(SCALE|OFFSET)\d$/.test(k)) val=Number(v).toFixed(6);
+    if (k==="ESC_TYPE" && v==="KON") val="KONTRONIK";   // same quirk as the real firmware
+    if (k==="OFFSET4") key="OFFSET";                      // same quirk as the real firmware
+    s += `${key} = ${val};\n`;
+  });
+  return s;
+}
+
+function demoOverview(){
+  const p=k=>String(demoCfg[k]??"255").padStart(4);
+  return `\nVersion = 3.0.0 Doro 0.0.7 (DEMO) \n`+
+  `    Function                GPIO  Change entering XXX=yyy (yyy=255 to disable)\n`+
+  `Primary channels input    = ${p("PRI")}  (PRI     = 5, 9, 21, 25)\n`+
+  `Secondary channels input  = ${p("SEC")}  (SEC     = 1, 13, 17, 29)\n`+
+  `Telemetry . . . . . . . . = ${p("TLM")}  (TLM     = 0, 1, 2, ..., 29)\n`+
+  `SDA / SCL . . . . . . . . = ${p("SDA")} / ${demoCfg.SCL??255}\n`+
+  `Protocol is ${demoCfg.PROTOCOL}\n`+
+  `Baro sensor is detected using MS5611 at I2c adress 77 (simulated)\n`+
+  `    Sensitivity min = ${demoCfg.SENSMIN} (at ${demoCfg.SENSMINAT})   , max = ${demoCfg.SENSMAX} (at ${demoCfg.SENSMAXAT})\n`+
+  (demoCfg.SENSCH && demoCfg.SENSCH!=="255" ? `    Sensitivity min is adjusted by channel ${demoCfg.SENSCH} (20...300)\n` : "")+
+  `    Hysteresis = 5 \n`+
+  (Number(demoCfg.SENSMINAT)>=Number(demoCfg.SENSMAXAT) ? "Error in parameters: SENSMINAT must be lower than SENSMAXAT\n" : "")+
+  (Number(demoCfg.SENSMIN)>Number(demoCfg.SENSMAX) ? "Error in parameters: vario sensitivity must satisfy 1 <= SENSMIN <= SENSMAX <= 1000\n" : "")+
+  `\nConfig parameters are OK\n`;
+}
+
+function demoFV(){
+  const r=(a,b,d=0)=>(a+Math.random()*(b-a)).toFixed(d);
+  return `Altitude = ${r(120,125)} cm\nVspeed = ${r(-40,40)} cm/s\nVolt1 = ${r(3700,4100)} mV\nVolt2 = ${r(7400,8200)} mV\n`+
+         `Rpm = ${r(5000,5300)}\nTemp1 = ${r(20,24,1)} °C\nPitch = ${r(-3,3,1)}  Roll = ${r(-3,3,1)}\n`;
+}
+
+function makeDemoPort(){
+  let ctrl;
+  const enc=new TextEncoder();
+  const out = s => setTimeout(()=>{ try{ ctrl.enqueue(enc.encode(s)); }catch(e){} }, 40);
+  let inBuf="";
+  const handle = line=>{
+    if (line==="" || line==="\r"){
+      if (demoAcc.running){ const g=()=>Math.round((Math.random()*2-1)*16384); const r=[g(),g(),g()];
+        demoAcc.rows.push(r.join("  ")); out(`Start reading nr: ${demoAcc.rows.length}\nAcc: ${r.join(" ")}\n`); return; }
+      out(demoOverview()); return; }
+    out("processing cmd\n");
+    const l=line.replace(/\r$/,"").trim();
+    if (l==="?"){ out("\nCommands can be entered to change the config parameters (format is XXXX  or  XXXX=YYYY e.g. PRI=5)\n(DEMO: verkürzte Hilfe – im echten Gerät steht hier die vollständige Liste)\nVario sensitivity           SENSMIN = 100  SENSMAX = 300  SENSMINAT = 100  SENSMAXAT = 1000  SENSCH = YY\nTo save changes, send SAVE\n"); return; }
+    let errors=0, updates=0, txt="";
+    for (const part of l.split(";")){
+      const c=part.trim(); if(!c) continue;
+      const [kRaw,...rest]=c.split("="); const k=kRaw.trim().toUpperCase(); const v=rest.join("=").trim().toUpperCase();
+      txt += `\nCmd to execute:   ${k}${rest.length?"="+v:""}\n`;
+      if (k==="DUMP"){ txt += demoDump(); continue; }
+      if (k==="FV"){ txt += demoFV(); continue; }
+      if (k==="PWM"){ txt += Array.from({length:8},(_,i)=>`Ch${i+1} = ${1400+Math.round(Math.random()*200)} usec`).join("\n")+"\n"; continue; }
+      if (k==="A"){ txt += `Pitch=${(Math.random()*6-3).toFixed(1)} Roll=${(Math.random()*6-3).toFixed(1)} Vspeed=${Math.round(Math.random()*60-30)}\n`; continue; }
+      if (k==="G"){ txt += "GPS: no fix (simulated)\n"; continue; }
+      if (k==="I2CSCAN"){ txt += `\nI2C scan on SDA=${demoCfg.SDA}, SCL=${demoCfg.SCL}\nSDA level = 1, SCL level = 1 (both must be 1 when the bus is idle)\n  device at 0x68 : WHO_AM_I=0x68 -> MPU6050 (supported by oXs)\n  device at 0x76 : reg 0xD0=0x00 0x00=0x6A 0x01=0x3C 0x0D=0x10 -> SPL06 (supported by oXs)\nI2C scan done: 2 device(s) found (simulated)\n\n`; continue; }
+      if (k==="SETFAILSAFE"){ txt += "Failsafe values set on current positions\n"; updates++; continue; }
+      if (k==="MPUCAL" && v==="A"){ demoAcc={running:true,rows:[]}; txt += "\nAccelerometer calibration process will start\n   Keep sensor still and Press Enter to perform one measurement\n   Repeat in many orientations (min 20, max 200)\n   Enter MPUCAL=E to stop the calibration process and get all measurements\n"; continue; }
+      if (k==="MPUCAL" && v==="E"){
+        if (!demoAcc.rows.length) txt += "No Acc measurements have been captured yet\n";
+        else { txt += `There are ${demoAcc.rows.length} measurements to copy/paste in a txt file and to import in MAGNETO 1.2 software\nThe Norm to use in MAGNETO 1.2 is 16384\n` + demoAcc.rows.join("\n")+"\n"; }
+        demoAcc.running=false; continue; }
+      if (k==="MPUCAL" && v==="G"){
+        out(txt+"Before calibration: (simulated offsets)\nGyro calibration: keep the model still, measurement starts in 2000 ms\n"); txt="";
+        const shaky = Math.random()<0.5;   // the demo sometimes simulates a shock to show the retry
+        setTimeout(()=>out(shaky ? "Gyro calibration: movement detected (x=412 y=97 z=55, max 200), retry 1/5 in 1000 ms\n" : ""),2200);
+        setTimeout(()=>out("Acc & gyro offsets after new gyro calibration\nGyro calibration done: use SAVE command to save the config!!\n"), shaky?3400:2300);
+        continue; }
+      if (k==="MPUCAL"){ txt += "Calibration not done: type must be A (accelerometers) or G (gyro)\n"; errors++; continue; }
+      if (k==="MPUORI"){ txt += `Orientation ${v==="V"?"vertical":"horizontal"} done (simulated)\n`; updates++; continue; }
+      if (k==="MPUACC"){ const n=v.split(/\s+/).filter(Boolean); if(n.length!==12){ txt+="Error : MPUACC requires 12 values\n"; errors++; } else { txt+="Acc parameters accepted\n"; updates++; } continue; }
+      if (k==="SAVE"){
+        demoSaved={...demoCfg};
+        txt += "config has been saved\nDevice will reboot but it could be that a reset or a (power down + power on) is required\n\n";
+        out(txt);
+        setTimeout(()=>{ try{ ctrl.error(new Error("device lost")); }catch(e){} }, 600);   // simulate USB disconnect
+        return;
+      }
+      const err = demoValidate(k,v);
+      if (err){ txt += `Error : ${err}\n`; errors++; continue; }
+      demoCfg[k]=v; updates++;
+    }
+    if (errors) txt += `${errors} error(s) have been detected!!\n`;
+    if (updates) txt += `${updates} param have been modified. Still config has not yet been saved; use SAVE command to save it!!\n`;
+    out(txt);
+  };
+  return {
+    readable:new ReadableStream({ start(c){ ctrl=c; } }),
+    writable:new WritableStream({ write(chunk){
+      inBuf += new TextDecoder().decode(chunk);
+      let i; while((i=inBuf.indexOf("\n"))>=0){ const line=inBuf.slice(0,i); inBuf=inBuf.slice(i+1); handle(line); }
+    }}),
+    async open(){}, async close(){}, async setSignals(){}
+  };
+}
+
+async function startDemo(){
+  demoMode=true;
+  demoCfg={...demoSaved};               // like a power-on: RAM = flash
+  $("demoNote").style.display="";
+  log("\n=== DEMO-MODUS: simulierter RP2040, es wird nichts an ein Gerät gesendet ===\n","sys");
+  await openPort(makeDemoPort());
+  setStatus("Demo verbunden","on");
+}
+
+
+// ---------------------------------------------------------------- wiring
+$("btnConnect").onclick=()=>{ demoMode=false; $("demoNote").style.display="none"; connect(); };
+$("btnDemo").onclick=startDemo;
+$("btnDisconnect").onclick=()=>disconnect(true);
+$("btnRead").onclick=()=>readFromDevice();
+$("btnSend").onclick=sendChanges;
+$("btnSave").onclick=saveDevice;
+$("btnReset").onclick=()=>{ Object.keys(FIELDS).forEach(k=>setVal(k, loaded[k] ?? "")); updateProtoBaud(false); refreshChanged(); if(activeTab==="vario") drawCurve(); };
+$("btnCmd").onclick=()=>{ const c=$("cmd").value.trim(); if(c){ sendCmd(c); $("cmd").value=""; } else sendRaw("\r\n"); };
+$("cmd").addEventListener("keydown",e=>{ if(e.key==="Enter") $("btnCmd").click(); });
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-cmd],[data-raw]"); if(!b||b.disabled) return;
+  if (b.dataset.raw) sendRaw("\r\n"); else sendCmd(b.dataset.cmd);
+});
+$("btnExport").onclick=()=>{ $("txt").value=formToText(); };
+$("btnImport").onclick=()=>{ applyVals(parseConfigText($("txt").value,false), false); log("Text ins Formular übernommen (gelb = geändert).\n","sys"); };
+$("btnSaveFile").onclick=()=>{
+  const blob=new Blob([formToText()+"\n"],{type:"text/plain"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="oXs_config_"+new Date().toISOString().slice(0,10)+".txt"; a.click(); URL.revokeObjectURL(a.href);
+};
+$("btnLoadFile").onclick=()=>$("file").click();
+$("file").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; $("txt").value=await f.text(); $("btnImport").click(); e.target.value=""; };
+
+buildForm();
+setupProtoBaud();
+refreshChanged();
+</script>
+</body>
+</html>

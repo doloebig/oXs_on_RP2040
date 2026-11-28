@@ -83,7 +83,7 @@
 
 #define SXRL2_OXS_DEVICEID    0x00
 #define SRXL2_BUFFER_LENGTH   80
-#define SRXL2_PORT_BAUDRATE_HIGH 40000
+#define SRXL2_PORT_BAUDRATE_HIGH 400000  // was 40000 (typo): high-speed SRXL2 (400 kbaud) could never be detected
 #define SRXL2_PORT_BAUDRATE_DEFAULT 115200
 #define SRXL2_RUNNING 1
 #define SRXL2_LISTENING 2

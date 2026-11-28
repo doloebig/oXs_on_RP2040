@@ -14,6 +14,7 @@
 #include <ctype.h>
 #include "gps.h"
 #include "hardware/flash.h"
+#include "hardware/i2c.h"
 #include <inttypes.h>
 #include "stdlib.h"
 #include  "hardware/sync.h"
@@ -214,6 +215,7 @@ void printHelp(){
     printf("   Set Acc parameters       MPUACC = x.xx y.yy...  x.xx y.yy are 12 values (with decimal) space separated\n");
     printf("MPU6050 orientation         MPUORI = Y          Y = H (Horizontal and still) or V (Vertical=nose up)\n");
 
+    printf("I2C diagnostic              I2CSCAN             Lists the devices on the I2C bus and identifies the sensors\n");
     printf("Rc channels  (1...16 or 255 for not in use)    can be used to manage airspeed/gyro/sequencers\n");
     printf("    Airspeed                ACC = YY            To select Vspeed and compensation ratio\n");
     printf("Vario sensitivity           SENSMIN = 100       Min sensitivity (1...1000), used for small Vspeed changes\n");
@@ -335,6 +337,63 @@ void processCmd(){
     }   
 }    
       
+
+// ---------- diagnostic: scan the I2C bus and identify the sensors (command I2CSCAN) ----------
+static int i2cReadReg(uint8_t addr, uint8_t reg){   // returns the register value or -1
+    uint8_t v;
+    if (i2c_write_timeout_us(i2c1, addr, &reg, 1, true, 2000) < 0) return -1;
+    if (i2c_read_timeout_us(i2c1, addr, &v, 1, false, 2000) < 0) return -1;
+    return v;
+}
+
+void i2cScan(){   // runs on core1 (between 2 sensor reads) so it never disturbs a running I2C transfer
+    if (config.pinSda == 255 || config.pinScl == 255) {
+        printf("I2C is not used: SDA and/or SCL are not defined (set SDA and SCL, SAVE and restart)\n");
+        return;
+    }
+    printf("\nI2C scan on SDA=%u, SCL=%u\n", config.pinSda, config.pinScl);
+    printf("SDA level = %i, SCL level = %i (both must be 1 when the bus is idle; 0 = short to GND or missing pull-up)\n",
+        (int) gpio_get(config.pinSda), (int) gpio_get(config.pinScl));
+    uint8_t found = 0;
+    for (uint8_t addr = 0x08; addr < 0x78; addr++) {
+        uint8_t dummy;
+        if (i2c_read_timeout_us(i2c1, addr, &dummy, 1, false, 2000) < 0) continue;
+        found++;
+        printf("  device at 0x%02X : ", addr);
+        if (addr == 0x76 || addr == 0x77) {
+            int idD0 = i2cReadReg(addr, 0xD0);
+            int id00 = i2cReadReg(addr, 0x00);
+            int id01 = i2cReadReg(addr, 0x01);
+            int id0D = i2cReadReg(addr, 0x0D);
+            printf("reg 0xD0=0x%02X 0x00=0x%02X 0x01=0x%02X 0x0D=0x%02X -> ", idD0 & 0xFF, id00 & 0xFF, id01 & 0xFF, id0D & 0xFF);
+            if (idD0 == 0x58)                     printf("BMP280 (supported by oXs)\n");
+            else if (idD0 == 0x56 || idD0 == 0x57) printf("BMP280 sample version (id 0x%02X) - NOT accepted by oXs (expects 0x58)\n", idD0);
+            else if (idD0 == 0x60)                printf("BME280 - NOT supported by oXs\n");
+            else if (idD0 == 0x55)                printf("BMP180/BMP085 - NOT supported by oXs\n");
+            else if (id0D == 0x10)                printf("SPL06 (supported by oXs)\n");
+            else if ((id0D & 0xF0) == 0x10)       printf("SPL06 variant / DPS310 (id 0x%02X) - NOT accepted by oXs (expects 0x10)\n", id0D);
+            else if (id00 == 0x50)                printf("BMP388 - NOT supported by oXs\n");
+            else if (id00 == 0x60)                printf("BMP390 - NOT supported by oXs\n");
+            else if (id01 == 0x50 || id01 == 0x51) printf("BMP581/BMP585 - NOT supported by oXs\n");
+            else                                  printf("unknown chip (an MS5611 has no id register; it is supported by oXs)\n");
+        } else if (addr == 0x68 || addr == 0x69) {
+            int who = i2cReadReg(addr, 0x75);
+            printf("WHO_AM_I=0x%02X -> %s\n", who & 0xFF, (who == 0x68) ? "MPU6050 (supported by oXs)" : "other IMU");
+        } else if (addr >= 0x48 && addr <= 0x4B) printf("probably ADS1115 (supported by oXs)\n");
+        else if (addr == 0x28)                  printf("probably MS4525 airspeed sensor (supported by oXs)\n");
+        else if (addr >= 0x21 && addr <= 0x23)  printf("probably SDP3x airspeed sensor (supported by oXs)\n");
+        else if (addr == 0x6D)                  printf("probably XGZP6897D airspeed sensor (supported by oXs)\n");
+        else                                    printf("unknown device\n");
+    }
+    if (found == 0) {
+        printf("  no device answers.\n");
+        printf("  Check: wiring SDA/SCL (not swapped), sensor powered with 3.3V and GND,\n");
+        printf("  for Bosch boards (VCC GND SCK SDI CSB SDO): CSB must be at 3.3V (else SPI mode), SDO at GND (0x76) or 3.3V (0x77),\n");
+        printf("  then power off/on the sensor completely.\n");
+    }
+    printf("I2C scan done: %u device(s) found\n\n", found);
+}
+
 int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starting at bufferPos up to a 0X00
                                         // return 1 when config has been updated , 0 when not updated and no error, -1 when error    
     char *ptr;
@@ -1393,6 +1452,15 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
     */
     
     // Dump all parameters in a way they can be used with copy/paste
+    if ( strcmp("I2CSCAN", pkey) == 0 ) {
+        uint8_t data = REQUEST_I2C_SCAN;
+        if (multicoreIsRunning) {
+            queue_try_add(&qSendCmdToCore1 , &data);   // core1 does the scan between 2 sensor reads
+        } else {
+            printf("Sensor core is not running; scan not possible\n");
+        }
+        return 0;
+    }
     if ( strcmp("DUMP", pkey) == 0 ) { 
         printf("Dump of the config; can be used to copy, edit, paste\n");
         dumpConfig();
@@ -1952,7 +2020,18 @@ void printConfigAndSequencers(){   // print all and perform checks
 } // end printConfigAndSequencers()
 
 
-#define FLASH_CONFIG_OFFSET (256 * 1024)
+// Flash area used to store config (4K), sequencers (+4K) and gyro mixer (+8K).
+// It was at 256K, but the program itself can be bigger than 256K (depends on compiler, SDK and options).
+// Then SAVE erased the end of the program and the device did not start anymore (no USB/COM port).
+// 1M leaves plenty of room for the program; the RP2040 boards have at least 2MB flash.
+#define FLASH_CONFIG_OFFSET (1024 * 1024)
+
+extern char __flash_binary_end;   // provided by the linker: first address after the program in flash
+// true when the flash area starting at "offset" (and the next 12K) does not overlap the program
+bool flashAreaIsFree(uint32_t offset){
+    return ( (uintptr_t) &__flash_binary_end <= (uintptr_t) (XIP_BASE + offset) ) &&
+           ( (offset + 3 * FLASH_SECTOR_SIZE) <= PICO_FLASH_SIZE_BYTES );
+}
 const uint8_t *flash_target_contents = (const uint8_t *) (XIP_BASE + FLASH_CONFIG_OFFSET);
 
 void saveConfig() {
@@ -1965,6 +2044,10 @@ void saveConfig() {
     // Note that a whole number of sectors must be erased at a time.
     // irq must be disable during flashing
     watchdog_enable(3000 , true);
+    if ( ! flashAreaIsFree(FLASH_CONFIG_OFFSET)) {
+        printf("Error: config NOT saved - the firmware overlaps the flash area for the config (FLASH_CONFIG_OFFSET)\n");
+        return;
+    }
     if (multicoreIsRunning) multicore_lockout_start_blocking();
     uint32_t irqStatus = save_and_disable_interrupts();
     flash_range_erase(FLASH_CONFIG_OFFSET, FLASH_SECTOR_SIZE);
@@ -2579,6 +2662,10 @@ void saveSequencers() {
     //memcpy(&buffer[0], &seq, sizeof(seq));
     // Note that a whole number of sectors must be erased at a time.
     // irq must be disable during flashing
+    if ( ! flashAreaIsFree(FLASH_CONFIG_OFFSET)) {
+        printf("Error: sequencers NOT saved - the firmware overlaps the flash area used to save data\n");
+        return;
+    }
     watchdog_enable(5000 , true);
     if ( multicoreIsRunning) multicore_lockout_start_blocking();
     uint32_t irqStatus = save_and_disable_interrupts();
@@ -2933,6 +3020,10 @@ void saveGyroMixer() {
     //memcpy(&buffer[0], &seq, sizeof(seq));
     // Note that a whole number of sectors must be erased at a time.
     // irq must be disable during flashing
+    if ( ! flashAreaIsFree(FLASH_CONFIG_OFFSET)) {
+        printf("Error: gyro mixer NOT saved - the firmware overlaps the flash area used to save data\n");
+        return;
+    }
     watchdog_enable(5000 , true);
     if ( multicoreIsRunning) multicore_lockout_start_blocking();
     uint32_t irqStatus = save_and_disable_interrupts();

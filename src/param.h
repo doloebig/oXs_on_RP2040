@@ -218,6 +218,8 @@ void printDebugFlags();
 #define REQUEST_HORIZONTAL_MPU_ORIENTATION 0X04 // send from core0 to core 1; there is a reply from core1 when done
 #define REQUEST_VERTICAL_MPU_ORIENTATION 0X05   // send from core0 to core 1; there is a reply from core1 when done
 #define REQUEST_GYRO_CALIBRATION 0X06       // send from core0 to core 1
+#define REQUEST_I2C_SCAN 0X07               // send from core0 to core 1 (I2CSCAN); core1 scans between 2 sensor reads
+void i2cScan();                            // runs on core1 only
 
 enum DEBUG_LIST : uint8_t {
     DEBUG_LORA,

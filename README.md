@@ -1,9 +1,32 @@
 # openXsensor (oXs) on RP2040 board
 
-## Änderung 27.11.2026: Vario-Empfindlichkeit einstellbar
+## Änderungen in diesem Fork (Doro)
+
+### 3.0.0 Doro 0.0.7 (28.11.2026)
+* I2C-Scan läuft jetzt auf dem Sensor-Kern zwischen zwei Messungen und stört laufende Sensoren nicht mehr.
+* Chip-Erkennung im Scan korrigiert: SPL06 wird vor den Bosch-Kennungen geprüft.
+
+### 3.0.0 Doro 0.0.6 (28.11.2026)
+* Neuer Konsolenbefehl I2CSCAN: listet alle Geräte am I2C-Bus, liest die Chip-Kennung und sagt, ob oXs den Sensor unterstützt.
+
+### 3.0.0 Doro 0.0.5 (28.11.2026) – wichtig
+* Speicherbereich für Konfiguration, Sequencer und Gyro-Mixer von 256 KB auf 1 MB verlegt. Ist die Firmware größer als 256 KB, hat SAVE vorher das Programmende gelöscht und das Gerät startete nicht mehr (kein COM-Port).
+* Schutzprüfung: Vor jedem Schreiben in den Flash wird geprüft, dass das Programm den Speicherbereich nicht überlappt.
+* Hinweis: Nach dem Update von einer älteren Version startet oXs mit Standardwerten. Vorher DUMP machen und danach wieder einfügen.
+
+### 3.0.0 Doro 0.0.4 (28.11.2026)
+* SRXL2: hohe Baudrate korrigiert (Tippfehler 40000 statt 400000). Empfänger mit 400 kBaud werden jetzt erkannt.
+
+### 3.0.0 Doro 0.0.3 (27.11.2026)
+* Gyro-Kalibrierung (MPUCAL=G): 2 s Wartezeit vor der Messung und bis zu 5 Wiederholungen bei Bewegung, statt sofortigem Abbruch (z. B. durch Mausklick auf demselben Tisch).
+
+### 3.0.0 Doro 0.0.2 (27.11.2026): Vario-Empfindlichkeit einstellbar
 * Neue Konsolenbefehle: SENSMIN, SENSMAX, SENSMINAT und SENSMAXAT, jeweils mit Werten von 1 bis 1000, z. B. SENSMIN=50. Gespeichert wird wie bisher mit SAVE. Die Befehle stehen in der Hilfe, die aktuellen Werte werden in der Konfig-Übersicht angezeigt.
 * Servokanal: Mit SENSCH=n (Kanal 1 bis 16, 255 = aus) übersteuert ein Kanal die Mindest-Empfindlichkeit. Bei −100 % ist sie 20 (ruhig), bei +100 % ist sie 300 (schnell), dazwischen linear. Diese beiden Grenzen stellst du in config.h über SENSITIVITY_CH_LOW/HIGH ein.
 * Die Werte gelten auch für das kompensierte Vario (die Glättung von dTE).
+
+### Konfigurator
+* oXs Konfigurator als Webseite (Ordner gui): Konfiguration über USB direkt im Browser (Chrome/Edge), mit Demo-Modus, Spannungsteiler-Rechner, MPU-Kalibrierung und I2C-Scan.
 
 ## For rc protocols : expressLRS / FRSKY (sport + Fbus) / HOTT / JETI Ex / JETI EXBUS/ MPX / FLYSKY / Futaba (SBUS2) / Spektrum (SRXL2) 
 
@@ -211,6 +234,7 @@ If you just want to use it, there is (in most cases) no need to install/use any 
 * to fill several command at once, use a ";" to separate several commands; press enter at the end. 
 * Important note : when you enter usb commands to change parameters, they are not automatically applied. Most of the time, oXs will stop most functionalities. You have to save the changes using the SAVE command and then make a power off/on.
 * with the DUMP command, you can get a list of most important parameters (not failsafe, mpu offsets nor sequencers) in a format that allows easy copy/paste/edit. This is an easy way to copy parameters from one oXs device to another one. 
+* with the I2CSCAN command (firmware 3.0.0 Doro 0.0.6 or newer), oXs lists all devices found on the I2C bus (SDA/SCL) and identifies the sensors. For a barometer at address 0x76/0x77 it reads the chip id and tells if the chip is supported (MS5611, SPL06, BMP280) or not (e.g. BME280, BMP388, BMP390, BMP581). It also shows the level of SDA and SCL (both must be 1 when the bus is idle). Use it when a sensor is not detected: if no device answers, check the wiring (GPIO numbers GPxx, not the physical pin numbers), the 3.3V supply and, for 6 pin Bosch-like boards (VCC GND SCK SDI CSB SDO), that CSB is connected to 3.3V (else the chip is in SPI mode). The scan runs on the sensor core between two sensor readings, so it does not disturb the running sensors.
 
 
 Developers can change the firmware, compile and flash it with VScode and Rapsberry SDK tools.  

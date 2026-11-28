@@ -766,6 +766,8 @@ void loop1(){
             mpu.orientationExecute(false); // perform check Vertical orientation
         } else if (qCmd == REQUEST_GYRO_CALIBRATION ) {
             mpu.gyroCalibrationExecute(); // perform gyro calibration
+        } else if (qCmd == REQUEST_I2C_SCAN ) {
+            i2cScan();                    // scan the I2C bus between 2 sensor reads (no conflict with running transfers)
         } 
         
     }

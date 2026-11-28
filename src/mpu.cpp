@@ -235,64 +235,83 @@ void MPU::gyroCalibrationExecute(){
     printConfigOffsets();
        
     #define ACCEL_NUM_AVG_SAMPLES	100
+    // Delay and retries avoid a failure when the sensor is shaken just after the command
+    // (e.g. by a mouse click or a key press when oXs lies on the same table as the PC).
+    #define GYRO_CALIB_START_DELAY_MS 2000
+    #define GYRO_CALIB_MAX_TRIES 5          // number of retries after a first failed measurement
+    #define GYRO_CALIB_RETRY_DELAY_MS 1000
+    printf("Gyro calibration: keep the model still, measurement starts in %i ms\n", GYRO_CALIB_START_DELAY_MS);
+    sleep_ms(GYRO_CALIB_START_DELAY_MS);
 	
     int16_t ax,ay,az ;
     int16_t gx,gy,gz ;
 	int32_t axAccum, ayAccum, azAccum , axMin , axMax , ayMin , ayMax , azMin , azMax;
-	axAccum = ayAccum = azAccum = 0;
     int32_t gxAccum, gyAccum, gzAccum , gxMin , gxMax , gyMin , gyMax , gzMin , gzMax;
-	gxAccum = gyAccum = gzAccum = 0;
-    axMin = ayMin = azMin = gxMin = gyMin = gzMin = 60000;
-    axMax = ayMax = azMax = gxMax = gyMax = gzMax = -60000;  
-	for (int inx = 0; inx < ACCEL_NUM_AVG_SAMPLES; inx++){
-        sleep_us(2000); // take 8 msec with dlpf = 20 ; 1900us when BW = 188
-        // Start reading acceleration registers from register 0x3B for 14 bytes (acc, temp, gyro)
-        uint8_t val = 0x3B;
-        uint8_t buffer[14]; 
-        if (i2c_write_timeout_us(i2c1, MPU6050_DEFAULT_ADDRESS, &val, 1, true,1000)<0) { // true to keep master control of bus
-            printf("Write error for MPU6050 calibration at 0X3B command for gyro calibration\n");
+    for (int calibTry = 0; calibTry <= GYRO_CALIB_MAX_TRIES; calibTry++) {
+    	axAccum = ayAccum = azAccum = 0;
+    	gxAccum = gyAccum = gzAccum = 0;
+        axMin = ayMin = azMin = gxMin = gyMin = gzMin = 60000;
+        axMax = ayMax = azMax = gxMax = gyMax = gzMax = -60000;  
+    	for (int inx = 0; inx < ACCEL_NUM_AVG_SAMPLES; inx++){
+            sleep_us(2000); // take 8 msec with dlpf = 20 ; 1900us when BW = 188
+            // Start reading acceleration registers from register 0x3B for 14 bytes (acc, temp, gyro)
+            uint8_t val = 0x3B;
+            uint8_t buffer[14]; 
+            if (i2c_write_timeout_us(i2c1, MPU6050_DEFAULT_ADDRESS, &val, 1, true,1000)<0) { // true to keep master control of bus
+                printf("Write error for MPU6050 calibration at 0X3B command for gyro calibration\n");
+                return;
+            }
+            if ( i2c_read_timeout_us(i2c1, MPU6050_DEFAULT_ADDRESS, buffer, 14, false, 3500) <0){
+                printf("Read error for MPU6050 gyro calibration\n");
+                return;
+            }     
+        //    ax= (buffer[0] << 8 | buffer[1]);
+        //    ay= (buffer[2] << 8 | buffer[3]);
+        //    az= (buffer[4] << 8 | buffer[5]);
+            gx= (buffer[8] << 8 | buffer[9]);
+            gy= (buffer[10] << 8 | buffer[11]);
+            gz= (buffer[12] << 8 | buffer[13]);
+        //    axAccum += (int32_t) ax;
+        //    ayAccum += (int32_t) ay;
+        //    azAccum += (int32_t) az;
+            gxAccum += (int32_t) gx;
+            gyAccum += (int32_t) gy;
+            gzAccum += (int32_t) gz;
+        //    if (ax < axMin) axMin = ax;
+        //    if (ay < ayMin) ayMin = ay;
+        //    if (az < azMin) azMin = az;
+        //    if (ax > axMax) axMax = ax;
+        //    if (ay > ayMax) ayMax = ay;
+        //    if (az > azMax) azMax = az;
+            if (gx < gxMin) gxMin = gx;
+            if (gy < gyMin) gyMin = gy;
+            if (gz < gzMin) gzMin = gz;
+            if (gx > gxMax) gxMax = gx;
+            if (gy > gyMax) gyMax = gy;
+            if (gz > gzMax) gzMax = gz;
+        }
+        // here we know the offsets but still have to identify the gravity, set mpuOrientationH and take gravity out of offset 
+        #define MAX_ACC_DIFF 500
+        //if (((axMax - axMin) > MAX_ACC_DIFF) or ((ayMax - ayMin) > MAX_ACC_DIFF) or ((azMax - azMin) > MAX_ACC_DIFF)) {
+        //    printf ("Error in IMU calibration: to much variations in the acceleration values\n");
+        //    return;
+        //}
+        #define MAX_GYRO_DIFF 200
+        if (((gxMax - gxMin) > MAX_GYRO_DIFF) or ((gyMax - gyMin) > MAX_GYRO_DIFF) or ((gzMax - gzMin) > MAX_GYRO_DIFF)) {
+            // the sensor moved (e.g. a mouse click or a key press on the same table): wait and try again
+            if (calibTry < GYRO_CALIB_MAX_TRIES) {
+                printf("Gyro calibration: movement detected (x=%i y=%i z=%i, max %i), retry %i/%i in %i ms\n",
+                    (int) (gxMax - gxMin), (int) (gyMax - gyMin), (int) (gzMax - gzMin), MAX_GYRO_DIFF,
+                    calibTry + 1, GYRO_CALIB_MAX_TRIES, GYRO_CALIB_RETRY_DELAY_MS);
+                sleep_ms(GYRO_CALIB_RETRY_DELAY_MS);
+                continue;
+            }
+            printf ("Error in gyro calibration: to much variations in the gyro rates values\n");
+            printf ("    (still moving after %i tries; place the model on a stable support and do not touch it)\n", GYRO_CALIB_MAX_TRIES + 1);
             return;
         }
-        if ( i2c_read_timeout_us(i2c1, MPU6050_DEFAULT_ADDRESS, buffer, 14, false, 3500) <0){
-            printf("Read error for MPU6050 gyro calibration\n");
-            return;
-        }     
-    //    ax= (buffer[0] << 8 | buffer[1]);
-    //    ay= (buffer[2] << 8 | buffer[3]);
-    //    az= (buffer[4] << 8 | buffer[5]);
-        gx= (buffer[8] << 8 | buffer[9]);
-        gy= (buffer[10] << 8 | buffer[11]);
-        gz= (buffer[12] << 8 | buffer[13]);
-    //    axAccum += (int32_t) ax;
-    //    ayAccum += (int32_t) ay;
-    //    azAccum += (int32_t) az;
-        gxAccum += (int32_t) gx;
-        gyAccum += (int32_t) gy;
-        gzAccum += (int32_t) gz;
-    //    if (ax < axMin) axMin = ax;
-    //    if (ay < ayMin) ayMin = ay;
-    //    if (az < azMin) azMin = az;
-    //    if (ax > axMax) axMax = ax;
-    //    if (ay > ayMax) ayMax = ay;
-    //    if (az > azMax) azMax = az;
-        if (gx < gxMin) gxMin = gx;
-        if (gy < gyMin) gyMin = gy;
-        if (gz < gzMin) gzMin = gz;
-        if (gx > gxMax) gxMax = gx;
-        if (gy > gyMax) gyMax = gy;
-        if (gz > gzMax) gzMax = gz;
-    }
-    // here we know the offsets but still have to identify the gravity, set mpuOrientationH and take gravity out of offset 
-    #define MAX_ACC_DIFF 500
-    //if (((axMax - axMin) > MAX_ACC_DIFF) or ((ayMax - ayMin) > MAX_ACC_DIFF) or ((azMax - azMin) > MAX_ACC_DIFF)) {
-    //    printf ("Error in IMU calibration: to much variations in the acceleration values\n");
-    //    return;
-    //}
-    #define MAX_GYRO_DIFF 200
-    if (((gxMax - gxMin) > MAX_GYRO_DIFF) or ((gyMax - gyMin) > MAX_GYRO_DIFF) or ((gzMax - gzMin) > MAX_GYRO_DIFF)) {
-        printf ("Error in gyro calibration: to much variations in the gyro rates values\n");
-        return;
-    }
+        break;  // values are stable
+    } // end of retry loop
     //axAccum /= (ACCEL_NUM_AVG_SAMPLES);
     //ayAccum /= (ACCEL_NUM_AVG_SAMPLES);
     //azAccum /= (ACCEL_NUM_AVG_SAMPLES);

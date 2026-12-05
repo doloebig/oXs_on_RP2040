@@ -4,7 +4,7 @@
 #include "MS5611.h"
 #include "ms4525.h"
 #include "sdp3x.h"
-#include "xgzp6897d.h"
+#include "XGZP6897D.h"
 #include "stdio.h"
 #include <inttypes.h>
 #include "tools.h"
@@ -231,4 +231,4 @@ uint16_t VARIO::getRcChannel(uint8_t channel){
         case 16: return (uint16_t) sbusFrame.rcChannelsData.ch15 ;
     }
     return 0X400; // mid value for 11 bits
-}
+}

@@ -234,7 +234,7 @@ const TABS = [
    ]},
    { title:"ESC", fields:[
      {k:"ESC_PIN", label:"ESC-Telemetrie (Pin)", type:"select", opts:pinOpts(ALL)},
-     {k:"ESC_TYPE", label:"ESC-Typ", type:"select", opts:[["","(nicht ändern)"],["HW4","HW4 – Hobbywing V4"],["ZTW1","ZTW1 – ZTW Mantis"],["KON","KON – Kontronik"],["BLH","BLH – BlHeli"],["JETI","JETI – Jeti"]]},
+     {k:"ESC_TYPE", label:"ESC-Typ", type:"select", opts:[["","(nicht ändern)"],["HW4","HW4 – Hobbywing V4"],["HW5","HW5 – Hobbywing V5"],["ZTW1","ZTW1 – ZTW Mantis"],["KON","KON – Kontronik"],["BLH","BLH – BlHeli"],["JETI","JETI – Jeti"]]},
    ]},
    { title:"Drehzahl", fields:[
      {k:"RPM", label:"Drehzahl-Eingang (Pin)", type:"select", opts:pinOpts(ALL)},
@@ -953,7 +953,7 @@ function demoDump(){
 
 function demoOverview(){
   const p=k=>String(demoCfg[k]??"255").padStart(4);
-  return `\nVersion = 3.0.0 Doro 0.0.7 (DEMO) \n`+
+  return `\nVersion = 3.0.11 Doro 0.1.0 (DEMO) \n`+
   `    Function                GPIO  Change entering XXX=yyy (yyy=255 to disable)\n`+
   `Primary channels input    = ${p("PRI")}  (PRI     = 5, 9, 21, 25)\n`+
   `Secondary channels input  = ${p("SEC")}  (SEC     = 1, 13, 17, 29)\n`+

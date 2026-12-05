@@ -1,9 +1,9 @@
 #pragma once
 
 #include <stdint.h>
-#define VERSION "3.0.0 Doro 0.0.7"
+#define VERSION "3.0.11 Doro 0.1.0"
 
-//#define DEBUG  // force the MCU to wait for some time for the USB connection; still continue if not connected
+#define DEBUG  // force the MCU to wait for some time for the USB connection; still continue if not connected
 
 // Here some additional parameters that can't be changed via the serial terminal 
 
@@ -36,7 +36,6 @@
 // There is no need to set the value to 0 for fields not available (e.g. for GPS fields if GPS pins are undefined)
 // Note : currently some fields are never transmitted in exbus protocol (even if they have a valid value here)
 //        For more details about the fields, look at the file doc/fields_per_protocol.txt 
-
 
 #define P_LATITUDE             50
 #define P_LONGITUDE            50
@@ -83,7 +82,6 @@
 #define P_RESERVE5            200
 #define P_RESERVE6            200
 #define P_RESERVE7            200
-
 
 // -------------- for ELRS protocol  ------------------------------
 #define VOLTAGE_FRAME_INTERVAL 500 // This version transmit only one voltage; it could be change in the future
@@ -151,8 +149,13 @@
 // --------- For Hott protocol ------------------
 // It is possible to let the handset generate a warning when the voltage (volt1) is lower than a value
 // uncomment next line if you want to get such a warning and specify the min voltage that trigger the warning (in milliVolt)
-//#define HOTT_MIN_VOLTAGE 16000 
+//#define HOTT_MIN_VOLTAGE 16000 // in millivolt
 
+// It is possible to let the handset generate a warning when the consumed capacity (based on cummulated current- volt2) is more than a value
+// uncomment next line if you want to get such a warning and specify the max consumed capacity (in mAh)
+//#define HOTT_MAX_CONSUMED_CAPACITY 2000 // in mAh
+
+// note: when both lines are uncommented and both alarms are activated (voltage is low and capacity is high), oXs will transmit only the code for low voltage
 
 // -------- Parameters for SRXL2 protocol ---------------------------
 //#define USE_GPS_BCD_INSTEAD_OF_BINARY  // default is GPS binary format used; uncomment this line if you want to use BCD format instead of binary 
@@ -186,6 +189,14 @@
 #define SENSITIVITY_CH_LOW  20
 #define SENSITIVITY_CH_HIGH 300
 
+// --------- Parameters for current ---------------------------------------------------
+// When a pin is defined for Volt2, the measured voltage is converted to a current.
+// When a Hall sensors are used, there is usually an offset (voltage is not zero when current is zero).
+// It is possible to manually define this offset.
+// It is also possible to let oXs calculates automatically this offset using the value measured within 5 sec after power on.
+// To do so, uncomment next line.
+//#define CURRENT_AUTO_OFFSET
+
 // --------- Parameters for Temperature(s) when measured by a thermistor ---------------
 // uncomment the next line when a thermistor is used instead of a TP36 ic and then specify the pull up resitor and the NTC param
 //#define RESISTOR_FOR_TEMPERATURE 4700      // resistance connected to 3.3V Vcc (in Ohm); other pin is connected to thermistor and analog pin
@@ -200,7 +211,7 @@
 //                        this can be done using a FTDI and program GnssToolkit3.exe (to download from internet)
 
 // --------- Parameter for RPM -------------------
-#define RPM_COUNTER_INTERVAL_USEC 100000 // in usec (so 100000 = 100 msec)
+#define RPM_COUNTER_INTERVAL_USEC 1000000 // in usec (so 1000000 = 1 sec)
 
 // --------- Parameters for Ads1115 ----------------
 #define I2C_ADS_Add1 0x48 // I2C address of ads1115 when addr pin is connected to ground

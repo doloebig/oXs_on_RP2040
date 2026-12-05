@@ -8,7 +8,7 @@
 #include "BMP280.h"
 #include "ads1115.h"
 #include "ms4525.h"
-#include "xgzp6897D.h"
+#include "XGZP6897D.h"
 #include "sdp3x.h"
 #include <string.h>
 #include <ctype.h>
@@ -197,7 +197,7 @@ void printHelp(){
     printf("                                               2(Sbus2 Futaba), J(Jeti), E(jeti Exbus), L (spektrum SRXL2) ,or I(IBus/Flysky)\n");
     printf("    CRSF baudrate:          CRSFBAUD = 420000\n");
             
-    printf("Type of ESC :               ESC_TYPE = YYY      YYY is HW4(Hobbywing V4), ZTW1(ZTW mantis),KON (Kontronik) or BLH(BlHeli) or JETI(Jeti)\n");
+    printf("Type of ESC :               ESC_TYPE = YYY      YYY is HW4(Hobbywing V4), HW5(Hobbywing V5), ZTW1(ZTW mantis),KON (Kontronik) or BLH(BlHeli) or JETI(Jeti)\n");
     printf("Logger baudrate :           LOGBAUD = 115200\n");
     printf("Refresh rate of servos      PWMHZ = 50          Value in range 50...333 (apply for PWM and sequencer)\n");
     printf("Voltage scale x(1,2,3,4)    SCALEx = nnn.ddd    e.g. SCALE1=2.3 or SCALE3=0.123\n")  ;
@@ -1055,11 +1055,15 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
     if ( strcmp("ESC_TYPE", pkey) == 0 ) { 
         if (strcmp("HW4", pvalue) == 0) {
             config.escType = HW4 ;
-            printf("escType is now HW4 (Hobbywing)\n");
+            printf("escType is now HW4 (Hobbywing v4)\n");
             return 1; 
         //} else if  (strcmp("HW3", pvalue) == 0) {
         //    config.escType = HW3 ;
         //    return 1;
+        } else if  (strcmp("HW5", pvalue) == 0) {
+            config.escType = HW5 ;
+            printf("escType is now HW5 (Hobbywing V5)\n");
+            return 1;
         } else if (strcmp("KON", pvalue) == 0) {
             config.escType = KONTRONIK ;
             printf("escType is now KON (Kontronik)\n");
@@ -1077,7 +1081,7 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
             printf("escType is now JETI (Jeti)\n");
             return 1;
         } else {    
-            printf("Error : ESC_TYPE must be HW4, ZTW1, KON or BLH or JETI\n");
+            printf("Error : ESC_TYPE must be HW4, HW5, ZTW1, KON or BLH or JETI\n");
         }
     }
 
@@ -1415,6 +1419,13 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
         }
     }
 
+    // restore default
+    if ( strcmp("DEFAULT", pkey) == 0 ) { 
+        fillConfigWithDefault();
+        printf("Config has been restored with default values from config.h\n" );
+        return 1;
+    }
+
     // get Sequencer definition
     if ( strcmp("SEQ", pkey) == 0 ) { 
         if (strcmp("DEL", pvalue) == 0) {
@@ -1697,9 +1708,9 @@ void checkConfigAndSequencers(){     // set configIsValid
     //    printf("Error in parameters: When gpio is defined for ESC, parameter about number of temperature (TEMP) must be 0 or 255\n");
     //    configIsValid=false;
     //}    
-    if ( (config.pinEsc != 255) && (config.escType!=HW3) && (config.escType!=HW4) && \
+    if ( (config.pinEsc != 255) && (config.escType!=HW3) && (config.escType!=HW4) && (config.escType!=HW5) && \
             (config.escType!=KONTRONIK) && (config.escType!=ZTW1) && (config.escType!=BLH) && (config.escType!=JETI_ESC) ) {
-        printf("Error in parameters: When gpio is defined for ESC, esc type must be HW4, ZTW1, KON or BLH or JETI\n");
+        printf("Error in parameters: When gpio is defined for ESC, esc type must be HW4, HW5, ZTW1, KON or BLH or JETI\n");
         configIsValid=false;
     }    
     if ( (config.pwmHz < 50) || (config.pwmHz > 333)){
@@ -1800,6 +1811,8 @@ void printConfigAndSequencers(){   // print all and perform checks
         printf("    Esc type is HW4 (Hobbywing V4)\n")  ;
     } else if (config.escType == HW3) {
         printf("Esc type is HW3 (Hobbywing V3)\n")  ;
+    } else if (config.escType == HW5) {
+        printf("Esc type is HW5 (Hobbywing V5)\n")  ;
     } else if (config.escType == KONTRONIK) {
         printf("Esc type is KON (Kontronik)\n")  ;
     } else if (config.escType == ZTW1) {
@@ -2100,6 +2113,151 @@ void setDefaultSensitivity(){   // fill vario sensitivity fields with values fro
     config.sensMaxAt = SENSITIVITY_MAX_AT;
 }
 
+void fillConfigWithDefault(){
+    config.version = CONFIG_VERSION;
+    config.pinChannels[0] = _pinChannels_1;
+    config.pinChannels[1] = _pinChannels_2;
+    config.pinChannels[2] = _pinChannels_3;
+    config.pinChannels[3] = _pinChannels_4;
+    config.pinChannels[4] = _pinChannels_5;
+    config.pinChannels[5] = _pinChannels_6;
+    config.pinChannels[6] = _pinChannels_7;
+    config.pinChannels[7] = _pinChannels_8;
+    config.pinChannels[8] = _pinChannels_9;
+    config.pinChannels[9] = _pinChannels_10;
+    config.pinChannels[10] = _pinChannels_11;
+    config.pinChannels[11] = _pinChannels_12;
+    config.pinChannels[12] = _pinChannels_13;
+    config.pinChannels[13] = _pinChannels_14;
+    config.pinChannels[14] = _pinChannels_15;
+    config.pinChannels[15] = _pinChannels_16;
+    config.pinGpsTx = _pinGpsTx;
+    config.pinGpsRx = _pinGpsRx;
+    config.pinPrimIn = _pinPrimIn;
+    config.pinSecIn = _pinSecIn; 
+    config.pinSbusOut = _pinSbusOut;
+    config.pinTlm = _pinTlm;
+    config.pinVolt[0] = _pinVolt_1;
+    config.pinVolt[1] = _pinVolt_2;
+    config.pinVolt[2] = _pinVolt_3;
+    config.pinVolt[3] = _pinVolt_4;
+    config.pinSda = _pinSda;
+    config.pinScl = _pinScl;
+    config.pinRpm = _pinRpm;
+    config.pinLed = _pinLed;
+    config.protocol = _protocol; // default = sport
+    config.crsfBaudrate = _crsfBaudrate;
+    config.scaleVolt1 = _scaleVolt1;
+    config.scaleVolt2 = _scaleVolt2;
+    config.scaleVolt3 = _scaleVolt3;
+    config.scaleVolt4 = _scaleVolt4;
+    config.offset1 = _offset1;
+    config.offset2 = _offset2;
+    config.offset3 = _offset3;
+    config.offset4 = _offset4;
+    config.gpsType = _gpsType ;
+    config.rpmMultiplicator = _rpmMultiplicator;
+    //config.gpio0 = 0;
+    //config.gpio1 = 1;
+    //config.gpio5 = 6;
+    //config.gpio11 = 11;
+    config.failsafeType = _failsafeType;
+    config.failsafeChannels.ch0 = 1<<10 ; // set default failsafe value to 1/2 of 11 bits
+    config.failsafeChannels.ch1 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch2 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch3 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch4 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch6 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch6 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch7 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch8 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch9 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch10 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch11 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch12 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch13 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch14 = config.failsafeChannels.ch0 ;
+    config.failsafeChannels.ch15 = config.failsafeChannels.ch0 ;
+    config.accOffsetX = 0;
+    config.accOffsetY = 0;
+    config.accOffsetZ = 0;
+    config.gyroOffsetX = 0;
+    config.gyroOffsetY = 0;
+    config.gyroOffsetZ= 0;
+    config.temperature = _temperature;
+    config.VspeedCompChannel = _VspeedCompChannel;
+    config.ledInverted = _ledInverted; 
+    config.pinLogger = _pinLogger;
+    config.loggerBaudrate =_loggerBaudrate;
+    config.pinEsc = _pinEsc ;
+    config.escType = _escType; 
+    config.pwmHz = _pwmHz;
+    config.gyroChanControl = _gyroChanControl ; // Rc channel used to say if gyro is implemented or not and to select the mode and the general gain. Value must be in range 1/16 or 255 (no gyro)
+    config.gyroChan[0] = _gyroChan_AIL;
+    config.gyroChan[1] = _gyroChan_ELV;
+    config.gyroChan[2] = _gyroChan_RUD;
+    config.vr_gain[0]  = _vr_gain_AIL;
+    config.vr_gain[1]  = _vr_gain_ELV;
+    config.vr_gain[2]  = _vr_gain_RUD;
+    config.stick_gain_throw = (enum STICK_GAIN_THROW)_stick_gain_throw;
+    config.max_rotate = (MAX_ROTATE)_max_rotate;
+    config.rate_mode_stick_rotate = (enum RATE_MODE_STICK_ROTATE)_rate_mode_stick_rotate;
+    config.gyroAutolevel = _gyroAutolevel;
+    config.mpuOrientationH = _mpuOrientationH;
+    config.mpuOrientationV = _mpuOrientationV;
+    config.pid_param_rate.output_shift = _pid_param_rate_output_shift;
+    config.pid_param_hold.output_shift = _pid_param_hold_output_shift;
+    config.pid_param_stab.output_shift = _pid_param_stab_output_shift;
+    config.pid_param_rate.kp[0] =  _pid_param_rate_KP_AIL;
+    config.pid_param_rate.kp[1] =  _pid_param_rate_KP_ELV;
+    config.pid_param_rate.kp[2] =  _pid_param_rate_KP_RUD;
+    config.pid_param_hold.kp[0] =  _pid_param_hold_KP_AIL;
+    config.pid_param_hold.kp[1] =  _pid_param_hold_KP_ELV;
+    config.pid_param_hold.kp[2] =  _pid_param_hold_KP_RUD;
+    config.pid_param_stab.kp[0] =  _pid_param_stab_KP_AIL;
+    config.pid_param_stab.kp[1] =  _pid_param_stab_KP_ELV;
+    config.pid_param_stab.kp[2] =  _pid_param_stab_KP_RUD;
+        
+    config.pid_param_rate.ki[0] =  _pid_param_rate_KI_AIL;
+    config.pid_param_rate.ki[1] =  _pid_param_rate_KI_ELV;
+    config.pid_param_rate.ki[2] =  _pid_param_rate_KI_RUD;
+    config.pid_param_hold.ki[0] =  _pid_param_hold_KI_AIL;
+    config.pid_param_hold.ki[1] =  _pid_param_hold_KI_ELV;
+    config.pid_param_hold.ki[2] =  _pid_param_hold_KI_RUD;
+    config.pid_param_stab.ki[0] =  _pid_param_stab_KI_AIL;
+    config.pid_param_stab.ki[1] =  _pid_param_stab_KI_ELV;
+    config.pid_param_stab.ki[2] =  _pid_param_stab_KI_RUD;
+    
+    config.pid_param_rate.kd[0] =  _pid_param_rate_KD_AIL;
+    config.pid_param_rate.kd[1] =  _pid_param_rate_KD_ELV;
+    config.pid_param_rate.kd[2] =  _pid_param_rate_KD_RUD;
+    config.pid_param_hold.kd[0] =  _pid_param_hold_KD_AIL;
+    config.pid_param_hold.kd[1] =  _pid_param_hold_KD_ELV;
+    config.pid_param_hold.kd[2] =  _pid_param_hold_KD_RUD;
+    config.pid_param_stab.kd[0] =  _pid_param_stab_KD_AIL;
+    config.pid_param_stab.kd[1] =  _pid_param_stab_KD_ELV;
+    config.pid_param_stab.kd[2] =  _pid_param_stab_KD_RUD;
+
+    config.pinSpiCs = _pinSpiCs;
+    config.pinSpiSck = _pinSpiSck;
+    config.pinSpiMosi = _pinSpiMosi;
+    config.pinSpiMiso = _pinSpiMiso;
+    config.pinE220Busy = _pinE220Busy;
+
+    config.accOffX = _accOffX;
+    config.accOffY = _accOffY;
+    config.accOffZ = _accOffZ;
+    config.accScaleXX = _accScaleXX;
+    config.accScaleYY = _accScaleYY;
+    config.accScaleZZ = _accScaleZZ;
+    config.accScaleXY = _accScaleXY;
+    config.accScaleXZ = _accScaleXZ;
+    config.accScaleYZ = _accScaleYZ;
+
+    config.pinHigh = _pinHigh;
+    config.pinLow = _pinLow;
+    setDefaultSensitivity();          // Doro: vario sensitivity
+}
 void setupConfig(){   // The config is uploaded at power on
     if (*flash_target_contents == CONFIG_VERSION ) {
         memcpy( &config , flash_target_contents, sizeof(config));
@@ -2126,149 +2284,7 @@ void setupConfig(){   // The config is uploaded at power on
         if (config.sensMagic != SENS_MAGIC) setDefaultSensitivity(); // config saved by an older firmware
         
     } else {
-        config.version = CONFIG_VERSION;
-        config.pinChannels[0] = _pinChannels_1;
-        config.pinChannels[1] = _pinChannels_2;
-        config.pinChannels[2] = _pinChannels_3;
-        config.pinChannels[3] = _pinChannels_4;
-        config.pinChannels[4] = _pinChannels_5;
-        config.pinChannels[5] = _pinChannels_6;
-        config.pinChannels[6] = _pinChannels_7;
-        config.pinChannels[7] = _pinChannels_8;
-        config.pinChannels[8] = _pinChannels_9;
-        config.pinChannels[9] = _pinChannels_10;
-        config.pinChannels[10] = _pinChannels_11;
-        config.pinChannels[11] = _pinChannels_12;
-        config.pinChannels[12] = _pinChannels_13;
-        config.pinChannels[13] = _pinChannels_14;
-        config.pinChannels[14] = _pinChannels_15;
-        config.pinChannels[15] = _pinChannels_16;
-        config.pinGpsTx = _pinGpsTx;
-        config.pinGpsRx = _pinGpsRx;
-        config.pinPrimIn = _pinPrimIn;
-        config.pinSecIn = _pinSecIn; 
-        config.pinSbusOut = _pinSbusOut;
-        config.pinTlm = _pinTlm;
-        config.pinVolt[0] = _pinVolt_1;
-        config.pinVolt[1] = _pinVolt_2;
-        config.pinVolt[2] = _pinVolt_3;
-        config.pinVolt[3] = _pinVolt_4;
-        config.pinSda = _pinSda;
-        config.pinScl = _pinScl;
-        config.pinRpm = _pinRpm;
-        config.pinLed = _pinLed;
-        config.protocol = _protocol; // default = sport
-        config.crsfBaudrate = _crsfBaudrate;
-        config.scaleVolt1 = _scaleVolt1;
-        config.scaleVolt2 = _scaleVolt2;
-        config.scaleVolt3 = _scaleVolt3;
-        config.scaleVolt4 = _scaleVolt4;
-        config.offset1 = _offset1;
-        config.offset2 = _offset2;
-        config.offset3 = _offset3;
-        config.offset4 = _offset4;
-        config.gpsType = _gpsType ;
-        config.rpmMultiplicator = _rpmMultiplicator;
-        //config.gpio0 = 0;
-        //config.gpio1 = 1;
-        //config.gpio5 = 6;
-        //config.gpio11 = 11;
-        config.failsafeType = _failsafeType;
-        config.failsafeChannels.ch0 = 1<<10 ; // set default failsafe value to 1/2 of 11 bits
-        config.failsafeChannels.ch1 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch2 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch3 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch4 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch6 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch6 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch7 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch8 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch9 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch10 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch11 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch12 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch13 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch14 = config.failsafeChannels.ch0 ;
-        config.failsafeChannels.ch15 = config.failsafeChannels.ch0 ;
-        config.accOffsetX = 0;
-        config.accOffsetY = 0;
-        config.accOffsetZ = 0;
-        config.gyroOffsetX = 0;
-        config.gyroOffsetY = 0;
-        config.gyroOffsetZ= 0;
-        config.temperature = _temperature;
-        config.VspeedCompChannel = _VspeedCompChannel;
-        setDefaultSensitivity();
-        config.ledInverted = _ledInverted; 
-        config.pinLogger = _pinLogger;
-        config.loggerBaudrate =_loggerBaudrate;
-        config.pinEsc = _pinEsc ;
-        config.escType = _escType; 
-        config.pwmHz = _pwmHz;
-        config.gyroChanControl = _gyroChanControl ; // Rc channel used to say if gyro is implemented or not and to select the mode and the general gain. Value must be in range 1/16 or 255 (no gyro)
-        config.gyroChan[0] = _gyroChan_AIL;
-        config.gyroChan[1] = _gyroChan_ELV;
-        config.gyroChan[2] = _gyroChan_RUD;
-        config.vr_gain[0]  = _vr_gain_AIL;
-        config.vr_gain[1]  = _vr_gain_ELV;
-        config.vr_gain[2]  = _vr_gain_RUD;
-        config.stick_gain_throw = (enum STICK_GAIN_THROW)_stick_gain_throw;
-        config.max_rotate = (MAX_ROTATE)_max_rotate;
-        config.rate_mode_stick_rotate = (enum RATE_MODE_STICK_ROTATE)_rate_mode_stick_rotate;
-        config.gyroAutolevel = _gyroAutolevel;
-        config.mpuOrientationH = _mpuOrientationH;
-        config.mpuOrientationV = _mpuOrientationV;
-        config.pid_param_rate.output_shift = _pid_param_rate_output_shift;
-        config.pid_param_hold.output_shift = _pid_param_hold_output_shift;
-        config.pid_param_stab.output_shift = _pid_param_stab_output_shift;
-        config.pid_param_rate.kp[0] =  _pid_param_rate_KP_AIL;
-        config.pid_param_rate.kp[1] =  _pid_param_rate_KP_ELV;
-        config.pid_param_rate.kp[2] =  _pid_param_rate_KP_RUD;
-        config.pid_param_hold.kp[0] =  _pid_param_hold_KP_AIL;
-        config.pid_param_hold.kp[1] =  _pid_param_hold_KP_ELV;
-        config.pid_param_hold.kp[2] =  _pid_param_hold_KP_RUD;
-        config.pid_param_stab.kp[0] =  _pid_param_stab_KP_AIL;
-        config.pid_param_stab.kp[1] =  _pid_param_stab_KP_ELV;
-        config.pid_param_stab.kp[2] =  _pid_param_stab_KP_RUD;
-            
-        config.pid_param_rate.ki[0] =  _pid_param_rate_KI_AIL;
-        config.pid_param_rate.ki[1] =  _pid_param_rate_KI_ELV;
-        config.pid_param_rate.ki[2] =  _pid_param_rate_KI_RUD;
-        config.pid_param_hold.ki[0] =  _pid_param_hold_KI_AIL;
-        config.pid_param_hold.ki[1] =  _pid_param_hold_KI_ELV;
-        config.pid_param_hold.ki[2] =  _pid_param_hold_KI_RUD;
-        config.pid_param_stab.ki[0] =  _pid_param_stab_KI_AIL;
-        config.pid_param_stab.ki[1] =  _pid_param_stab_KI_ELV;
-        config.pid_param_stab.ki[2] =  _pid_param_stab_KI_RUD;
-        
-        config.pid_param_rate.kd[0] =  _pid_param_rate_KD_AIL;
-        config.pid_param_rate.kd[1] =  _pid_param_rate_KD_ELV;
-        config.pid_param_rate.kd[2] =  _pid_param_rate_KD_RUD;
-        config.pid_param_hold.kd[0] =  _pid_param_hold_KD_AIL;
-        config.pid_param_hold.kd[1] =  _pid_param_hold_KD_ELV;
-        config.pid_param_hold.kd[2] =  _pid_param_hold_KD_RUD;
-        config.pid_param_stab.kd[0] =  _pid_param_stab_KD_AIL;
-        config.pid_param_stab.kd[1] =  _pid_param_stab_KD_ELV;
-        config.pid_param_stab.kd[2] =  _pid_param_stab_KD_RUD;
-
-        config.pinSpiCs = _pinSpiCs;
-        config.pinSpiSck = _pinSpiSck;
-        config.pinSpiMosi = _pinSpiMosi;
-        config.pinSpiMiso = _pinSpiMiso;
-        config.pinE220Busy = _pinE220Busy;
-
-        config.accOffX = _accOffX;
-        config.accOffY = _accOffY;
-        config.accOffZ = _accOffZ;
-        config.accScaleXX = _accScaleXX;
-        config.accScaleYY = _accScaleYY;
-        config.accScaleZZ = _accScaleZZ;
-        config.accScaleXY = _accScaleXY;
-        config.accScaleXZ = _accScaleXZ;
-        config.accScaleYZ = _accScaleYZ;
-
-        config.pinHigh = _pinHigh;
-        config.pinLow = _pinLow;
+        fillConfigWithDefault();
     }
             
 } 
@@ -3175,6 +3191,7 @@ void dumpConfig(){
     printf("CRSFBAUD = %i;\n", config.crsfBaudrate );
     if (config.escType == HW4) printf("ESC_TYPE = HW4;\n");
     if (config.escType == HW3) printf("ESC_TYPE = HW3;\n");
+    if (config.escType == HW5) printf("ESC_TYPE = HW5;\n");
     if (config.escType == KONTRONIK) printf("ESC_TYPE = KONTRONIK;\n");
     if (config.escType == ZTW1) printf("ESC_TYPE = ZTW1;\n");
     if (config.escType == BLH) printf("ESC_TYPE = BLH;\n");
@@ -3273,4 +3290,4 @@ struct _pid_param {
 
         
 */
-//acc= 93.633688 142.927034 -1067.694384  0.993415  0.000002 -0.003749  0.000002  1.000666 0.001992 -0.003749  0.001992 0.998804
+//acc= 93.633688 142.927034 -1067.694384  0.993415  0.000002 -0.003749  0.000002  1.000666 0.001992 -0.003749  0.001992 0.998804

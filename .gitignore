@@ -10,8 +10,8 @@ build
 gui/impressum.html
 gui/datenschutz.html
 gui/htaccess_RP2040.txt
-# eigene Firmware-Builds und Patches; nur oXs.uf2 (aktuelle Firmware laut README) kommt ins Repo
+# eigene Firmware-Builds und Patches; nur die Firmware mit Versionsnummer im Namen kommt ins Repo
 *.uf2
-!/oXs.uf2
+!/oXs_*_Doro_*.uf2
 *.patch
 claude.txt

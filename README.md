@@ -2,6 +2,17 @@
 
 ## Änderungen in diesem Fork (Doro)
 
+Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.0.uf2.
+
+### 3.0.11 Doro 0.1.0 (05.12.2026) – neue Grundlage
+* Alle Doro-Änderungen (0.0.2 bis 0.0.8) auf oXs 3.0.11 von mstrens übertragen (Zweig „test“, Stand 10.02.2025). Bisher war die Grundlage 3.0.0.
+* Neu von 3.0.1 bis 3.0.11: Hobbywing-V5-Regler (HW5), automatischer Nullabgleich für den Stromsensor (Einstellung in config.h), Drehzahl intern in U/min, Befehl zum Zurücksetzen auf Standardwerte, Hott-Warnung für verbrauchte Kapazität, Python-GUI 0.0.8, Bauen mit der VS-Code-Erweiterung „Raspberry Pi Pico“ (SDK 2.1).
+* Die Doro-Fixes (SAVE bei 1 MB, SRXL2-Baudrate, Satellitenzahl bei ELRS) fehlen in 3.0.11 von mstrens und sind hier enthalten.
+* Die Einstellungen von 3.0.0 Doro 0.0.5 bis 0.0.8 bleiben beim Update erhalten (gleiches Speicherformat). Zur Sicherheit vorher DUMP machen.
+
+### 3.0.0 Doro 0.0.8 (05.12.2026)
+* ELRS/CRSF zeigt die echte Satellitenzahl. Vorher kamen bei 3D-Fix 100 dazu (z. B. 108 statt 8). Bei FrSky und Spektrum (SRXL2) bleibt die +100, weil sie dort den 3D-Fix anzeigt. Hinweis von Torsten Wunsch.
+
 ### 3.0.0 Doro 0.0.7 (28.11.2026)
 * I2C-Scan läuft jetzt auf dem Sensor-Kern zwischen zwei Messungen und stört laufende Sensoren nicht mehr.
 * Chip-Erkennung im Scan korrigiert: SPL06 wird vor den Bosch-Kennungen geprüft.
@@ -217,11 +228,11 @@ This software has been developped using the RP2040 SDK provided by Rapsberry.
 
 If you just want to use it, there is (in most cases) no need to install/use any tool.
 * download from github the zip file containing all files and unzip them where you want.
-* in your folder, there is a file named oXs.uf2; this is a compiled version of this software that can be directly uploaded and configured afterwards
+* in your folder, there is a file named oXs_3.0.11_Doro_x.y.z.uf2 (x.y.z = version of this fork); this is a compiled version of this software that can be directly uploaded and configured afterwards
 * insert the USB cable in the RP2040 board
 * press on the "boot" button on the RP2040 board while you insert the USB cable in your PC.
 * this will enter the RP2040 in a special bootloader mode and your pc should show a new drive named RPI-RP2
-* copy and paste (or drag and drop) the oXs.uf2 file to this new drive
+* copy and paste (or drag and drop) the .uf2 file to this new drive
 * the file should be automatically picked up by the RP2040 bootloader and flashed
 * the RPI_RP2 drive should disapear from the PC and the PC shoud now have a new serial port (COMx on windows)
 * you can now use a serial terminal (like putty , the one from arduino IDE, ...) and set it up for 115200 baud 8N1.
@@ -239,7 +250,9 @@ If you just want to use it, there is (in most cases) no need to install/use any 
 
 Developers can change the firmware, compile and flash it with VScode and Rapsberry SDK tools.  
 An easy way to install those tools is to follow the tutorials provided by Rapsberry.  
-In particular for Windows there is currently an installer. See : https://github.com/raspberrypi/pico-setup-windows/blob/master/docs/tutorial.md
+For Windows there was an installer. See : https://github.com/raspberrypi/pico-setup-windows/blob/master/docs/tutorial.md
+Still I think the best way currently would first to install Visual Studio Code (VS Code). There are many tuto on theweb.
+And then to install (inside VS Code) the extension named "Raspberry Pi Pico"
 
 Once the tools are installed, copy all files provided on github on you PC (keeping the same structure).  
 Open VScode and then select menu "File" + item "Open Folder". Select the folder where you copied the files.  

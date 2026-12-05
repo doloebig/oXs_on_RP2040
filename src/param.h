@@ -85,7 +85,15 @@ struct CONFIG{
     uint8_t pinHigh ;
     uint8_t pinLow ;
     uint8_t pinE220Busy;
+    // vario sensitivity (added at the end so that existing saved configs stay valid)
+    uint8_t sensMagic;    // = SENS_MAGIC when the fields below have been initialised
+    uint8_t sensChannel;  // Rc channel (1...16) used to adjust min sensitivity; 255 = not used
+    int16_t sensMin;
+    int16_t sensMax;
+    int16_t sensMinAt;
+    int16_t sensMaxAt;
 };
+#define SENS_MAGIC 0X5A
 
 void handleUSBCmd(void);
 void processCmd(void);
@@ -97,6 +105,7 @@ void removeTrailingWhiteSpace( char * str);
 void findKeyAndValue( char * &buffer, char * &key, char * &cvalue);
 void upperStr( char *p);
 void setFailsafe();
+void setDefaultSensitivity();       // set vario sensitivity params to the values from config.h
 void saveConfig();                 // save the config
 void cpyChannelsAndSaveConfig();   // copy the channels values and save them into the config.
 void addPinToCount(uint8_t pinId);
@@ -211,6 +220,8 @@ void printDebugFlags();
 #define REQUEST_HORIZONTAL_MPU_ORIENTATION 0X04 // send from core0 to core 1; there is a reply from core1 when done
 #define REQUEST_VERTICAL_MPU_ORIENTATION 0X05   // send from core0 to core 1; there is a reply from core1 when done
 #define REQUEST_GYRO_CALIBRATION 0X06       // send from core0 to core 1
+#define REQUEST_I2C_SCAN 0X07               // send from core0 to core 1 (I2CSCAN); core1 scans between 2 sensor reads
+void i2cScan();                            // runs on core1 only
 
 enum DEBUG_LIST : uint8_t {
     DEBUG_LORA,

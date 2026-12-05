@@ -272,7 +272,9 @@ void fillFrameGps(uint8_t idx){
         //    fillBufferU16( (uint16_t) (1000 + fields[ALTITUDE].value / 100 )) ;     //( from mm to m and an offset of 1000 m )
         //}
         fillBufferU16( (uint16_t) (1000 + fields[ALTITUDE].value / 100 )) ;     //( converted to cm in gps.cpp and here from cm to m and an offset of 1000 m )
-        fillBufferU8( (uint8_t) fields[NUMSAT].value );       //( counter including +100 when 3D fix )
+        // gps.cpp adds 100 to the number of sats when there is a 3D fix (FrSky/SRXL2 convention);
+        // CRSF/ELRS expects the real number of satellites, so remove it here.
+        fillBufferU8( (uint8_t) (fields[NUMSAT].value % 100) );
         fields[NUMSAT].available = false;
     //} else {
     //    fillBufferI32( 0u );    // lat

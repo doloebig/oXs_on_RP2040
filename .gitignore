@@ -4,3 +4,14 @@
 .vscode/launch.json
 .vscode/ipch
 build
+
+# --- nur lokal (nicht auf GitHub) ---
+# Webserver-Dateien mit persoenlichen Angaben
+gui/impressum.html
+gui/datenschutz.html
+gui/htaccess_RP2040.txt
+# eigene Firmware-Builds und Patches; nur die Firmware mit Versionsnummer im Namen kommt ins Repo
+*.uf2
+!/oXs_*_Doro_*.uf2
+*.patch
+claude.txt

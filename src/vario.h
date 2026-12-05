@@ -60,6 +60,8 @@ public:
     void calculateAltVspeed(float baroAltitudeCm , int32_t baro_altIntervalMicros);
     void calculateVspeedDte();
     uint16_t findVspeedCompensation();
+    uint16_t getRcChannel(uint8_t channel);   // channel 1...16; returns 0X400 when channel is not valid
+    void updateSensitivityFromChannel();      // set sensitivityPpm based on config.sensChannel
 private:
     int32_t prevAlt[20] ;   // table contains the 20 latest altitude
     uint8_t idxPrevAlt ;       // index of last entry in table

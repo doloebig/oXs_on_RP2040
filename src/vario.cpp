@@ -74,13 +74,15 @@ void VARIO::calculateAltVspeed(float baroAltitudeCm , int32_t baro_altIntervalMi
     //printf("inter= %" PRIu32 "\n", baro_altIntervalMicros);
     climbRate2AltFloat = ( (float) (altitudeHighPassCm - altitudeLowPassCm )  * 566668.5 ) / (float) intervalSmoothUs; // climbRate is in cm/sec 
     abs_deltaClimbRate =  abs(climbRate2AltFloat - climbRateFloat) ;
+    updateSensitivityFromChannel();             // sensitivityPpm > 0 when a Rc channel is used to adjust the sensitivity
+    sensitivityMin = config.sensMin;            // value set by USB command SENSMIN (default = SENSITIVITY_MIN)
     if ( sensitivityPpm  > 0) sensitivityMin =   sensitivityPpm ; 
-    if ( (abs_deltaClimbRate <= SENSITIVITY_MIN_AT) || (sensitivityMin >= SENSITIVITY_MAX) ) {
+    if ( (abs_deltaClimbRate <= config.sensMinAt) || (sensitivityMin >= config.sensMax) ) {
         sensitivity = sensitivityMin ;  
-    } else if (abs_deltaClimbRate >= SENSITIVITY_MAX_AT)  {
-        sensitivity = SENSITIVITY_MAX ; 
+    } else if (abs_deltaClimbRate >= config.sensMaxAt)  {
+        sensitivity = config.sensMax ; 
     } else {
-        sensitivity = sensitivityMin + ( SENSITIVITY_MAX - sensitivityMin ) * (abs_deltaClimbRate - SENSITIVITY_MIN_AT) / (SENSITIVITY_MAX_AT - SENSITIVITY_MIN_AT) ;
+        sensitivity = sensitivityMin + ( config.sensMax - sensitivityMin ) * (abs_deltaClimbRate - config.sensMinAt) / (config.sensMaxAt - config.sensMinAt) ;
     }
     climbRateFloat += sensitivity * (climbRate2AltFloat - climbRateFloat)  * 0.001 ; // sensitivity is an integer and must be divided by 1000
     newClimbRateAvailableForMpu = true; // this flag is used in mpu.cpp to say that a new vspeed may be calculated by kalman filter.
@@ -105,10 +107,10 @@ void VARIO::calculateAltVspeed(float baroAltitudeCm , int32_t baro_altIntervalMi
 }
 
 
-#define SMOOTHING_DTE_MIN SENSITIVITY_MIN
-#define SMOOTHING_DTE_MAX SENSITIVITY_MAX
-#define SMOOTHING_DTE_MIN_AT SENSITIVITY_MIN_AT
-#define SMOOTHING_DTE_MAX_AT SENSITIVITY_MAX_AT
+#define SMOOTHING_DTE_MIN config.sensMin
+#define SMOOTHING_DTE_MAX config.sensMax
+#define SMOOTHING_DTE_MIN_AT config.sensMinAt
+#define SMOOTHING_DTE_MAX_AT config.sensMaxAt
 
 
 void VARIO::calculateVspeedDte () {  // is calculated about every 2O ms each time that an altitude is available
@@ -193,7 +195,24 @@ void VARIO::calculateVspeedDte () {  // is calculated about every 2O ms each tim
 
 uint16_t VARIO::findVspeedCompensation(){
     //printf("channel= %i\n", config.VspeedCompChannel);
-    switch (config.VspeedCompChannel) {
+    return getRcChannel(config.VspeedCompChannel);
+}
+
+void VARIO::updateSensitivityFromChannel(){
+    if ( (config.sensChannel == 255) || (lastRcChannels == 0) ) { // no channel defined or no Rc channels received yet
+        sensitivityPpm = 0;     // 0 = use config.sensMin
+        return;
+    }
+    int32_t chValue = getRcChannel(config.sensChannel);
+    if (chValue < FROM_SBUS_MIN) chValue = FROM_SBUS_MIN;
+    if (chValue > FROM_SBUS_MAX) chValue = FROM_SBUS_MAX;
+    // -100% => SENSITIVITY_CH_LOW ; +100% => SENSITIVITY_CH_HIGH
+    sensitivityPpm = SENSITIVITY_CH_LOW + ( (SENSITIVITY_CH_HIGH - SENSITIVITY_CH_LOW) * (chValue - FROM_SBUS_MIN) )
+                                          / (FROM_SBUS_MAX - FROM_SBUS_MIN);
+}
+
+uint16_t VARIO::getRcChannel(uint8_t channel){
+    switch (channel) {
         case 1: return (uint16_t) sbusFrame.rcChannelsData.ch0 ;
         case 2: return (uint16_t) sbusFrame.rcChannelsData.ch1 ;
         case 3: return (uint16_t) sbusFrame.rcChannelsData.ch2 ;

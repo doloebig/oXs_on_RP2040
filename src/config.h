@@ -1,7 +1,7 @@
 #pragma once
 
 #include <stdint.h>
-#define VERSION "3.0.11"
+#define VERSION "3.0.11 Doro 0.1.0"
 
 #define DEBUG  // force the MCU to wait for some time for the USB connection; still continue if not connected
 
@@ -182,6 +182,12 @@
 #define SENSITIVITY_MIN_AT 100
 #define SENSITIVITY_MAX_AT 1000
 #define VARIOHYSTERESIS 5
+// The 4 SENSITIVITY_xxx values above are only the factory defaults.
+// They can be changed with the USB commands SENSMIN, SENSMAX, SENSMINAT, SENSMAXAT (and saved with SAVE).
+// With command SENSCH = n (n = 1...16, 255 = none), a Rc channel can override the min sensitivity:
+//    channel at -100% gives SENSITIVITY_CH_LOW, channel at +100% gives SENSITIVITY_CH_HIGH (linear in between).
+#define SENSITIVITY_CH_LOW  20
+#define SENSITIVITY_CH_HIGH 300
 
 // --------- Parameters for current ---------------------------------------------------
 // When a pin is defined for Volt2, the measured voltage is converted to a current.
@@ -348,6 +354,7 @@
 // #define _gyroOffsetZ;
 #define _temperature 0XFF
 #define _VspeedCompChannel 0XFF
+#define _sensChannel 0XFF        // Rc channel used to adjust vario sensitivity (255 = not used)
 #define _ledInverted 'N'
 #define _pinLogger 0xFF
 #define _loggerBaudrate 115200

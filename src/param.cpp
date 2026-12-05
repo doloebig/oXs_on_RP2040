@@ -14,6 +14,7 @@
 #include <ctype.h>
 #include "gps.h"
 #include "hardware/flash.h"
+#include "hardware/i2c.h"
 #include <inttypes.h>
 #include "stdlib.h"
 #include  "hardware/sync.h"
@@ -214,8 +215,14 @@ void printHelp(){
     printf("   Set Acc parameters       MPUACC = x.xx y.yy...  x.xx y.yy are 12 values (with decimal) space separated\n");
     printf("MPU6050 orientation         MPUORI = Y          Y = H (Horizontal and still) or V (Vertical=nose up)\n");
 
+    printf("I2C diagnostic              I2CSCAN             Lists the devices on the I2C bus and identifies the sensors\n");
     printf("Rc channels  (1...16 or 255 for not in use)    can be used to manage airspeed/gyro/sequencers\n");
-    printf("    Airspeed                ACC = YY            To select Vspeed and compensation ratio\n");   
+    printf("    Airspeed                ACC = YY            To select Vspeed and compensation ratio\n");
+    printf("Vario sensitivity           SENSMIN = 100       Min sensitivity (1...1000), used for small Vspeed changes\n");
+    printf("                            SENSMAX = 300       Max sensitivity (1...1000), used for big Vspeed changes\n");
+    printf("                            SENSMINAT = 100     Vspeed change (cm/s) up to which SENSMIN is used\n");
+    printf("                            SENSMAXAT = 1000    Vspeed change (cm/s) from which SENSMAX is used\n");
+    printf("                            SENSCH = YY         Rc channel (1...16) that adjusts SENSMIN in flight; 255 = none\n");   
     printf("    Gyro Mode/Gain          GMG = YY            To select mode/gain\n");
     printf("    Gyro Stick Aileron      GSA = YY            Gyro only : Original aileron stick (without mix/limits/trim)\n");
     printf("    Gyro Stick Elevator     GSE = YY               ""                 elevator \n");
@@ -330,6 +337,63 @@ void processCmd(){
     }   
 }    
       
+
+// ---------- diagnostic: scan the I2C bus and identify the sensors (command I2CSCAN) ----------
+static int i2cReadReg(uint8_t addr, uint8_t reg){   // returns the register value or -1
+    uint8_t v;
+    if (i2c_write_timeout_us(i2c1, addr, &reg, 1, true, 2000) < 0) return -1;
+    if (i2c_read_timeout_us(i2c1, addr, &v, 1, false, 2000) < 0) return -1;
+    return v;
+}
+
+void i2cScan(){   // runs on core1 (between 2 sensor reads) so it never disturbs a running I2C transfer
+    if (config.pinSda == 255 || config.pinScl == 255) {
+        printf("I2C is not used: SDA and/or SCL are not defined (set SDA and SCL, SAVE and restart)\n");
+        return;
+    }
+    printf("\nI2C scan on SDA=%u, SCL=%u\n", config.pinSda, config.pinScl);
+    printf("SDA level = %i, SCL level = %i (both must be 1 when the bus is idle; 0 = short to GND or missing pull-up)\n",
+        (int) gpio_get(config.pinSda), (int) gpio_get(config.pinScl));
+    uint8_t found = 0;
+    for (uint8_t addr = 0x08; addr < 0x78; addr++) {
+        uint8_t dummy;
+        if (i2c_read_timeout_us(i2c1, addr, &dummy, 1, false, 2000) < 0) continue;
+        found++;
+        printf("  device at 0x%02X : ", addr);
+        if (addr == 0x76 || addr == 0x77) {
+            int idD0 = i2cReadReg(addr, 0xD0);
+            int id00 = i2cReadReg(addr, 0x00);
+            int id01 = i2cReadReg(addr, 0x01);
+            int id0D = i2cReadReg(addr, 0x0D);
+            printf("reg 0xD0=0x%02X 0x00=0x%02X 0x01=0x%02X 0x0D=0x%02X -> ", idD0 & 0xFF, id00 & 0xFF, id01 & 0xFF, id0D & 0xFF);
+            if (idD0 == 0x58)                     printf("BMP280 (supported by oXs)\n");
+            else if (idD0 == 0x56 || idD0 == 0x57) printf("BMP280 sample version (id 0x%02X) - NOT accepted by oXs (expects 0x58)\n", idD0);
+            else if (idD0 == 0x60)                printf("BME280 - NOT supported by oXs\n");
+            else if (idD0 == 0x55)                printf("BMP180/BMP085 - NOT supported by oXs\n");
+            else if (id0D == 0x10)                printf("SPL06 (supported by oXs)\n");
+            else if ((id0D & 0xF0) == 0x10)       printf("SPL06 variant / DPS310 (id 0x%02X) - NOT accepted by oXs (expects 0x10)\n", id0D);
+            else if (id00 == 0x50)                printf("BMP388 - NOT supported by oXs\n");
+            else if (id00 == 0x60)                printf("BMP390 - NOT supported by oXs\n");
+            else if (id01 == 0x50 || id01 == 0x51) printf("BMP581/BMP585 - NOT supported by oXs\n");
+            else                                  printf("unknown chip (an MS5611 has no id register; it is supported by oXs)\n");
+        } else if (addr == 0x68 || addr == 0x69) {
+            int who = i2cReadReg(addr, 0x75);
+            printf("WHO_AM_I=0x%02X -> %s\n", who & 0xFF, (who == 0x68) ? "MPU6050 (supported by oXs)" : "other IMU");
+        } else if (addr >= 0x48 && addr <= 0x4B) printf("probably ADS1115 (supported by oXs)\n");
+        else if (addr == 0x28)                  printf("probably MS4525 airspeed sensor (supported by oXs)\n");
+        else if (addr >= 0x21 && addr <= 0x23)  printf("probably SDP3x airspeed sensor (supported by oXs)\n");
+        else if (addr == 0x6D)                  printf("probably XGZP6897D airspeed sensor (supported by oXs)\n");
+        else                                    printf("unknown device\n");
+    }
+    if (found == 0) {
+        printf("  no device answers.\n");
+        printf("  Check: wiring SDA/SCL (not swapped), sensor powered with 3.3V and GND,\n");
+        printf("  for Bosch boards (VCC GND SCK SDI CSB SDO): CSB must be at 3.3V (else SPI mode), SDO at GND (0x76) or 3.3V (0x77),\n");
+        printf("  then power off/on the sensor completely.\n");
+    }
+    printf("I2C scan done: %u device(s) found\n\n", found);
+}
+
 int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starting at bufferPos up to a 0X00
                                         // return 1 when config has been updated , 0 when not updated and no error, -1 when error    
     char *ptr;
@@ -888,6 +952,38 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
         }
     }
 
+    // vario sensitivity: SENSMIN, SENSMAX, SENSMINAT, SENSMAXAT (values 1...1000)
+    if ( ( strcmp("SENSMIN", pkey) == 0 ) || ( strcmp("SENSMAX", pkey) == 0 ) ||
+         ( strcmp("SENSMINAT", pkey) == 0 ) || ( strcmp("SENSMAXAT", pkey) == 0 ) ) {
+        ui = strtoul(pvalue, &ptr, 10);
+        if ( pvalue == NULL || *pvalue == 0x0 || *ptr != 0x0){
+            printf("Error : value must be an unsigned integer\n");
+        } else if ( (ui < 1) || (ui > 1000) ) {
+            printf("Error : value must be in range 1...1000\n");
+        } else {
+            if ( strcmp("SENSMIN", pkey) == 0 )   config.sensMin   = ui;
+            if ( strcmp("SENSMAX", pkey) == 0 )   config.sensMax   = ui;
+            if ( strcmp("SENSMINAT", pkey) == 0 ) config.sensMinAt = ui;
+            if ( strcmp("SENSMAXAT", pkey) == 0 ) config.sensMaxAt = ui;
+            printf("Vario sensitivity: min = %i (at %i) , max = %i (at %i)\n",
+                config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+            return 1;
+        }
+    }
+    // Rc channel used to adjust the vario (min) sensitivity
+    if ( strcmp("SENSCH", pkey) == 0 ) {
+        ui = strtoul(pvalue, &ptr, 10);
+        if ( pvalue == NULL || *pvalue == 0x0 || *ptr != 0x0){
+            printf("Error : channel must be an unsigned integer\n");
+        } else if ( !( (ui >= 1 && ui <= 16) || ui == 255 ) ) {
+            printf("Error : channel must be 1...16 or 255\n");
+        } else {
+            config.sensChannel = ui;
+            printf("Vario sensitivity channel = %u\n", config.sensChannel);
+            return 1;
+        }
+    }
+
     // change for RGB led gpio
     if ( strcmp("RGB", pkey) == 0 ) { 
         ui = strtoul(pvalue, &ptr, 10);
@@ -1367,6 +1463,15 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
     */
     
     // Dump all parameters in a way they can be used with copy/paste
+    if ( strcmp("I2CSCAN", pkey) == 0 ) {
+        uint8_t data = REQUEST_I2C_SCAN;
+        if (multicoreIsRunning) {
+            queue_try_add(&qSendCmdToCore1 , &data);   // core1 does the scan between 2 sensor reads
+        } else {
+            printf("Sensor core is not running; scan not possible\n");
+        }
+        return 0;
+    }
     if ( strcmp("DUMP", pkey) == 0 ) { 
         printf("Dump of the config; can be used to copy, edit, paste\n");
         dumpConfig();
@@ -1569,6 +1674,18 @@ void checkConfigAndSequencers(){     // set configIsValid
         printf("Error in parameters: Vspeed compensation channel must be in range 1...16 or 255\n");
         configIsValid=false;
     }
+    if ( (config.sensMin < 1) || (config.sensMax > 1000) || (config.sensMin > config.sensMax) ){
+        printf("Error in parameters: vario sensitivity must satisfy 1 <= SENSMIN <= SENSMAX <= 1000\n");
+        configIsValid=false;
+    }
+    if ( config.sensMinAt >= config.sensMaxAt ){
+        printf("Error in parameters: SENSMINAT must be lower than SENSMAXAT\n");
+        configIsValid=false;
+    }
+    if ( !( (config.sensChannel >= 1 && config.sensChannel <= 16) || config.sensChannel == 255 ) ){
+        printf("Error in parameters: vario sensitivity channel must be in range 1...16 or 255\n");
+        configIsValid=false;
+    }
     if ( (config.pinLogger != 255) && ( config.loggerBaudrate < 9600) || (config.loggerBaudrate > 1000000 )){
         printf("Error in parameters: Logger baudrate must be in range 9600...1000000\n");
         configIsValid=false;
@@ -1751,15 +1868,18 @@ void printConfigAndSequencers(){   // print all and perform checks
     printf("RPM multiplier = %f\n", config.rpmMultiplicator);
     if (baro1.baroInstalled) {
         printf("Baro sensor is detected using MS5611 at I2c adress %x\n", baro1._address)  ;
-        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", SENSITIVITY_MIN, SENSITIVITY_MIN_AT, SENSITIVITY_MAX, SENSITIVITY_MAX_AT);
+        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+        if (config.sensChannel != 255) printf("    Sensitivity min is adjusted by channel %i (%i...%i)\n", config.sensChannel, SENSITIVITY_CH_LOW, SENSITIVITY_CH_HIGH);
         printf("    Hysteresis = %i \n", VARIOHYSTERESIS);        
     } else if (baro2.baroInstalled) {
         printf("Baro sensor is detected using SPL06 at I2c adress %x\n", baro2._address)  ;
-        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", SENSITIVITY_MIN, SENSITIVITY_MIN_AT, SENSITIVITY_MAX, SENSITIVITY_MAX_AT);
+        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+        if (config.sensChannel != 255) printf("    Sensitivity min is adjusted by channel %i (%i...%i)\n", config.sensChannel, SENSITIVITY_CH_LOW, SENSITIVITY_CH_HIGH);
         printf("    Hysteresis = %i \n", VARIOHYSTERESIS);        
     } else if (baro3.baroInstalled) {
         printf("Baro sensor is detected using BMP280 at I2c adress %x\n", baro3._address)  ;
-        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", SENSITIVITY_MIN, SENSITIVITY_MIN_AT, SENSITIVITY_MAX, SENSITIVITY_MAX_AT);
+        printf("    Sensitivity min = %i (at %i)   , max = %i (at %i)\n", config.sensMin, config.sensMinAt, config.sensMax, config.sensMaxAt);
+        if (config.sensChannel != 255) printf("    Sensitivity min is adjusted by channel %i (%i...%i)\n", config.sensChannel, SENSITIVITY_CH_LOW, SENSITIVITY_CH_HIGH);
         printf("    Hysteresis = %i \n", VARIOHYSTERESIS);        
     } else {
         printf("Baro sensor is not detected\n")  ;
@@ -1913,22 +2033,38 @@ void printConfigAndSequencers(){   // print all and perform checks
 } // end printConfigAndSequencers()
 
 
-#define FLASH_CONFIG_OFFSET (256 * 1024)
+// Flash area used to store config (4K), sequencers (+4K) and gyro mixer (+8K).
+// It was at 256K, but the program itself can be bigger than 256K (depends on compiler, SDK and options).
+// Then SAVE erased the end of the program and the device did not start anymore (no USB/COM port).
+// 1M leaves plenty of room for the program; the RP2040 boards have at least 2MB flash.
+#define FLASH_CONFIG_OFFSET (1024 * 1024)
+
+extern char __flash_binary_end;   // provided by the linker: first address after the program in flash
+// true when the flash area starting at "offset" (and the next 12K) does not overlap the program
+bool flashAreaIsFree(uint32_t offset){
+    return ( (uintptr_t) &__flash_binary_end <= (uintptr_t) (XIP_BASE + offset) ) &&
+           ( (offset + 3 * FLASH_SECTOR_SIZE) <= PICO_FLASH_SIZE_BYTES );
+}
 const uint8_t *flash_target_contents = (const uint8_t *) (XIP_BASE + FLASH_CONFIG_OFFSET);
 
 void saveConfig() {
     //sleep_ms(1000); // let some printf to finish
-    uint8_t buffer[FLASH_PAGE_SIZE] ;
-    memset(buffer, 0xff, FLASH_PAGE_SIZE);
+    static_assert(sizeof(config) <= 2 * FLASH_PAGE_SIZE, "config does not fit in 2 flash pages");
+    uint8_t buffer[2 * FLASH_PAGE_SIZE] ;   // config is now a little bigger than 256 bytes
+    memset(buffer, 0xff, sizeof(buffer));
     memcpy(&buffer[0], &config, sizeof(config));
     printf("size of config is %i\n", sizeof(config));
     // Note that a whole number of sectors must be erased at a time.
     // irq must be disable during flashing
     watchdog_enable(3000 , true);
+    if ( ! flashAreaIsFree(FLASH_CONFIG_OFFSET)) {
+        printf("Error: config NOT saved - the firmware overlaps the flash area for the config (FLASH_CONFIG_OFFSET)\n");
+        return;
+    }
     if (multicoreIsRunning) multicore_lockout_start_blocking();
     uint32_t irqStatus = save_and_disable_interrupts();
     flash_range_erase(FLASH_CONFIG_OFFSET, FLASH_SECTOR_SIZE);
-    flash_range_program(FLASH_CONFIG_OFFSET, buffer, FLASH_PAGE_SIZE);
+    flash_range_program(FLASH_CONFIG_OFFSET, buffer, sizeof(buffer));
     restore_interrupts(irqStatus);
     if (multicoreIsRunning) multicore_lockout_end_blocking();
     //sleep_ms(1000);
@@ -1966,6 +2102,15 @@ void removeTrailingWhiteSpace( char * str)
 	char *cp = str + strlen(str) - 1;
 	while (cp >= str && isspace(*cp))
 		*cp-- = '\0';
+}
+
+void setDefaultSensitivity(){   // fill vario sensitivity fields with values from config.h
+    config.sensMagic = SENS_MAGIC;
+    config.sensChannel = _sensChannel;
+    config.sensMin = SENSITIVITY_MIN;
+    config.sensMax = SENSITIVITY_MAX;
+    config.sensMinAt = SENSITIVITY_MIN_AT;
+    config.sensMaxAt = SENSITIVITY_MAX_AT;
 }
 
 void fillConfigWithDefault(){
@@ -2111,6 +2256,7 @@ void fillConfigWithDefault(){
 
     config.pinHigh = _pinHigh;
     config.pinLow = _pinLow;
+    setDefaultSensitivity();          // Doro: vario sensitivity
 }
 void setupConfig(){   // The config is uploaded at power on
     if (*flash_target_contents == CONFIG_VERSION ) {
@@ -2135,6 +2281,7 @@ void setupConfig(){   // The config is uploaded at power on
         config.pid_param_rate.output_shift = _pid_param_rate_output_shift;
         config.pid_param_hold.output_shift = _pid_param_hold_output_shift;
         config.pid_param_stab.output_shift = _pid_param_stab_output_shift;
+        if (config.sensMagic != SENS_MAGIC) setDefaultSensitivity(); // config saved by an older firmware
         
     } else {
         fillConfigWithDefault();
@@ -2531,6 +2678,10 @@ void saveSequencers() {
     //memcpy(&buffer[0], &seq, sizeof(seq));
     // Note that a whole number of sectors must be erased at a time.
     // irq must be disable during flashing
+    if ( ! flashAreaIsFree(FLASH_CONFIG_OFFSET)) {
+        printf("Error: sequencers NOT saved - the firmware overlaps the flash area used to save data\n");
+        return;
+    }
     watchdog_enable(5000 , true);
     if ( multicoreIsRunning) multicore_lockout_start_blocking();
     uint32_t irqStatus = save_and_disable_interrupts();
@@ -2885,6 +3036,10 @@ void saveGyroMixer() {
     //memcpy(&buffer[0], &seq, sizeof(seq));
     // Note that a whole number of sectors must be erased at a time.
     // irq must be disable during flashing
+    if ( ! flashAreaIsFree(FLASH_CONFIG_OFFSET)) {
+        printf("Error: gyro mixer NOT saved - the firmware overlaps the flash area used to save data\n");
+        return;
+    }
     watchdog_enable(5000 , true);
     if ( multicoreIsRunning) multicore_lockout_start_blocking();
     uint32_t irqStatus = save_and_disable_interrupts();
@@ -3057,6 +3212,8 @@ void dumpConfig(){
 
     if (config.failsafeType == 'H') printf("FAILSAFE = H;\n");
     if (config.VspeedCompChannel != 255) printf("ACC = %i;\n", config.VspeedCompChannel );
+    printf("SENSMIN = %i;\nSENSMAX = %i;\nSENSMINAT = %i;\nSENSMAXAT = %i;\n", config.sensMin, config.sensMax, config.sensMinAt, config.sensMaxAt);
+    if (config.sensChannel != 255) printf("SENSCH = %i;\n", config.sensChannel );
     if (config.gyroChanControl != 255) {
         printf("GMG = %i;\n", config.gyroChanControl );
         if (config.gyroChan[0] != 255) printf("GSA = %i;\n", config.gyroChan[0] );

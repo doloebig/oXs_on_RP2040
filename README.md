@@ -1,4 +1,44 @@
 # openXsensor (oXs) on RP2040 board
+
+## Änderungen in diesem Fork (Doro)
+
+Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.0.uf2.
+
+### 3.0.11 Doro 0.1.0 (05.12.2026) – neue Grundlage
+* Alle Doro-Änderungen (0.0.2 bis 0.0.8) auf oXs 3.0.11 von mstrens übertragen (Zweig „test“, Stand 10.02.2025). Bisher war die Grundlage 3.0.0.
+* Neu von 3.0.1 bis 3.0.11: Hobbywing-V5-Regler (HW5), automatischer Nullabgleich für den Stromsensor (Einstellung in config.h), Drehzahl intern in U/min, Befehl zum Zurücksetzen auf Standardwerte, Hott-Warnung für verbrauchte Kapazität, Python-GUI 0.0.8, Bauen mit der VS-Code-Erweiterung „Raspberry Pi Pico“ (SDK 2.1).
+* Die Doro-Fixes (SAVE bei 1 MB, SRXL2-Baudrate, Satellitenzahl bei ELRS) fehlen in 3.0.11 von mstrens und sind hier enthalten.
+* Die Einstellungen von 3.0.0 Doro 0.0.5 bis 0.0.8 bleiben beim Update erhalten (gleiches Speicherformat). Zur Sicherheit vorher DUMP machen.
+
+### 3.0.0 Doro 0.0.8 (05.12.2026)
+* ELRS/CRSF zeigt die echte Satellitenzahl. Vorher kamen bei 3D-Fix 100 dazu (z. B. 108 statt 8). Bei FrSky und Spektrum (SRXL2) bleibt die +100, weil sie dort den 3D-Fix anzeigt. Hinweis von Torsten Wunsch.
+
+### 3.0.0 Doro 0.0.7 (28.11.2026)
+* I2C-Scan läuft jetzt auf dem Sensor-Kern zwischen zwei Messungen und stört laufende Sensoren nicht mehr.
+* Chip-Erkennung im Scan korrigiert: SPL06 wird vor den Bosch-Kennungen geprüft.
+
+### 3.0.0 Doro 0.0.6 (28.11.2026)
+* Neuer Konsolenbefehl I2CSCAN: listet alle Geräte am I2C-Bus, liest die Chip-Kennung und sagt, ob oXs den Sensor unterstützt.
+
+### 3.0.0 Doro 0.0.5 (28.11.2026) – wichtig
+* Speicherbereich für Konfiguration, Sequencer und Gyro-Mixer von 256 KB auf 1 MB verlegt. Ist die Firmware größer als 256 KB, hat SAVE vorher das Programmende gelöscht und das Gerät startete nicht mehr (kein COM-Port).
+* Schutzprüfung: Vor jedem Schreiben in den Flash wird geprüft, dass das Programm den Speicherbereich nicht überlappt.
+* Hinweis: Nach dem Update von einer älteren Version startet oXs mit Standardwerten. Vorher DUMP machen und danach wieder einfügen.
+
+### 3.0.0 Doro 0.0.4 (28.11.2026)
+* SRXL2: hohe Baudrate korrigiert (Tippfehler 40000 statt 400000). Empfänger mit 400 kBaud werden jetzt erkannt.
+
+### 3.0.0 Doro 0.0.3 (27.11.2026)
+* Gyro-Kalibrierung (MPUCAL=G): 2 s Wartezeit vor der Messung und bis zu 5 Wiederholungen bei Bewegung, statt sofortigem Abbruch (z. B. durch Mausklick auf demselben Tisch).
+
+### 3.0.0 Doro 0.0.2 (27.11.2026): Vario-Empfindlichkeit einstellbar
+* Neue Konsolenbefehle: SENSMIN, SENSMAX, SENSMINAT und SENSMAXAT, jeweils mit Werten von 1 bis 1000, z. B. SENSMIN=50. Gespeichert wird wie bisher mit SAVE. Die Befehle stehen in der Hilfe, die aktuellen Werte werden in der Konfig-Übersicht angezeigt.
+* Servokanal: Mit SENSCH=n (Kanal 1 bis 16, 255 = aus) übersteuert ein Kanal die Mindest-Empfindlichkeit. Bei −100 % ist sie 20 (ruhig), bei +100 % ist sie 300 (schnell), dazwischen linear. Diese beiden Grenzen stellst du in config.h über SENSITIVITY_CH_LOW/HIGH ein.
+* Die Werte gelten auch für das kompensierte Vario (die Glättung von dTE).
+
+### Konfigurator
+* oXs Konfigurator als Webseite (Ordner gui): Konfiguration über USB direkt im Browser (Chrome/Edge), mit Demo-Modus, Spannungsteiler-Rechner, MPU-Kalibrierung und I2C-Scan.
+
 ## For rc protocols : expressLRS / FRSKY (sport + Fbus) / HOTT / JETI Ex / JETI EXBUS/ MPX / FLYSKY / Futaba (SBUS2) / Spektrum (SRXL2) 
 
 This project can be interfaced with 1 or 2 ELRS, FRSKY , HOTT , MPX, FLYSKY , Futaba, Spektrum or Jeti receiver(s) (protocol has to be selected accordingly).
@@ -188,11 +228,11 @@ This software has been developped using the RP2040 SDK provided by Rapsberry.
 
 If you just want to use it, there is (in most cases) no need to install/use any tool.
 * download from github the zip file containing all files and unzip them where you want.
-* in your folder, there is a file named oXs.uf2; this is a compiled version of this software that can be directly uploaded and configured afterwards
+* in your folder, there is a file named oXs_3.0.11_Doro_x.y.z.uf2 (x.y.z = version of this fork); this is a compiled version of this software that can be directly uploaded and configured afterwards
 * insert the USB cable in the RP2040 board
 * press on the "boot" button on the RP2040 board while you insert the USB cable in your PC.
 * this will enter the RP2040 in a special bootloader mode and your pc should show a new drive named RPI-RP2
-* copy and paste (or drag and drop) the oXs.uf2 file to this new drive
+* copy and paste (or drag and drop) the .uf2 file to this new drive
 * the file should be automatically picked up by the RP2040 bootloader and flashed
 * the RPI_RP2 drive should disapear from the PC and the PC shoud now have a new serial port (COMx on windows)
 * you can now use a serial terminal (like putty , the one from arduino IDE, ...) and set it up for 115200 baud 8N1.
@@ -205,6 +245,7 @@ If you just want to use it, there is (in most cases) no need to install/use any 
 * to fill several command at once, use a ";" to separate several commands; press enter at the end. 
 * Important note : when you enter usb commands to change parameters, they are not automatically applied. Most of the time, oXs will stop most functionalities. You have to save the changes using the SAVE command and then make a power off/on.
 * with the DUMP command, you can get a list of most important parameters (not failsafe, mpu offsets nor sequencers) in a format that allows easy copy/paste/edit. This is an easy way to copy parameters from one oXs device to another one. 
+* with the I2CSCAN command (firmware 3.0.0 Doro 0.0.6 or newer), oXs lists all devices found on the I2C bus (SDA/SCL) and identifies the sensors. For a barometer at address 0x76/0x77 it reads the chip id and tells if the chip is supported (MS5611, SPL06, BMP280) or not (e.g. BME280, BMP388, BMP390, BMP581). It also shows the level of SDA and SCL (both must be 1 when the bus is idle). Use it when a sensor is not detected: if no device answers, check the wiring (GPIO numbers GPxx, not the physical pin numbers), the 3.3V supply and, for 6 pin Bosch-like boards (VCC GND SCK SDI CSB SDO), that CSB is connected to 3.3V (else the chip is in SPI mode). The scan runs on the sensor core between two sensor readings, so it does not disturb the running sensors.
 
 
 Developers can change the firmware, compile and flash it with VScode and Rapsberry SDK tools.  

@@ -22,6 +22,7 @@ public:
     void nextAccCalibrationExecute();
     void orientationExecute(bool horizontal); // true for horizontal, false for vertical
     void gyroCalibrationExecute();
+    void horizontalCalibrationExecute(); // Doro: MPUCAL=H (gyro + horizontal orientation) as in 2.13.0
     
     uint8_t readAndGetGravity();    
     void testDevicesOffsetX();

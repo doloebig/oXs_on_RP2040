@@ -2,7 +2,13 @@
 
 ## Änderungen in diesem Fork (Doro)
 
-Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.3.uf2.
+Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.5.uf2.
+
+### 3.0.11 Doro 0.1.5 (14.12.2026) – Lageberechnung wieder wie in 2.13.0
+* Der Lagefilter (Mahony) arbeitet wieder wie in oXs 2.13.0: Die Korrektur über den Beschleunigungssensor läuft immer, mit Kp = 5. Seit 2.14.21 lief sie nur, wenn der Sensor fast genau 1 g misst (±2,5 % bzw. ±5 %); ohne MAGNETO-Kalibrierung war das oft nicht der Fall und Pitch/Roll drifteten.
+* MPUCAL=H ist wieder da (wie 2.13.0): Modell waagerecht und ruhig hinstellen, dann kalibriert oXs den Gyro und speichert die Einbaulage. MPUCAL=V speichert die Lage mit der Nase nach oben. Danach SAVE. MPUCAL=G, MPUCAL=A (MAGNETO) und MPUORI gibt es weiterhin.
+* Konfigurator: Knöpfe für MPUCAL=H und MPUCAL=V im Reiter Gyro.
+* Ersetzt den Testzwischenstand 0.1.4 (dort wurde der 1-g-Bezug gelernt, ohne MPUCAL=H).
 
 ### 3.0.11 Doro 0.1.3 (14.12.2026) – Lagewerte driften nicht mehr
 * MPU6050: Pitch und Roll liefen bei ruhendem Sensor immer weiter weg. Ursache im Original-Code: Die Korrektur über den Beschleunigungssensor hing an einer nicht gesetzten Variablen und wurde je nach Übersetzung übersprungen. Behoben.
@@ -366,8 +372,9 @@ To calibrate the MP6050, oXs must be conected to the PC (via usb) and the PC mus
 * When done, enter the command MPUCLA=E to end the process.
 * oXs specifies then the number of measurements, the scale being used and a list of all measurements.
 * Make a copy/paste of this list and save it in a txt file.
-* Run the program "magneto12.exe" that is present in the folder doc. In this program fill the box "Norm" with the scale and open the saved txt file that you created with the measurements. Click the button "Calibrate". This provides 12 parameters ( 3 values in "(b)" and 3 rows of 3 values in "(A)").
+* Run the program "magneto12.exe" that is present in the folder doc. In this program fill the box "Norm" with the scale and open the saved txt file that you created with the measurements. Click the button "Calibrate". This provides 12 parameters: the 3 values of "Combined bias (b)" and the 3 rows of 3 values of "Correction for combined scale factors ... (A-1)" (not the lower matrix "Combined scale factors (A) ... for comparison to MagCal"). With good measurements, b is usually below +-1000, the diagonal of A-1 is close to 1 and the other values close to 0.
 * Enter those 12 parameters (space delimited) in oXs with one  command MPUACC=xx.xxxxx yy.yyyyy ....
+  Order: b1 b2 b3, then A-1 row by row (A11 A12 A13 A21 A22 A23 A31 A32 A33). To reset to neutral values: MPUACC=0 0 0 1 0 0 0 1 0 0 0 1
 * Then enter SAVE command to save the parameters.
 
 In the doc folder, you can also find word document explaining again the process and a link to a video about accelerometer calibration. It shows the principle even if it is not done with an oXs device.

@@ -359,6 +359,12 @@ void MPU::gyroCalibrationExecute(){
 }    
     
 
+// Doro: MPUCAL=H as in oXs 2.13.0: gyro calibration + horizontal orientation, model horizontal and still
+void MPU::horizontalCalibrationExecute(){
+    gyroCalibrationExecute();         // includes the start delay and the retries when the model moves
+    usbOrientationHorizontalExecute();
+}
+
 void MPU::usbOrientationVerticalExecute() {
     uint8_t idx = readAndGetGravity(); // // read the Acc and detect which face is on the upper side 
     if (idx > 5){
@@ -455,6 +461,8 @@ void MPU::nextAccCalibrationExecute(){
 #define KP2_HIGH_LIMIT 1.050
 #define KP2 1.0
 #define KI2 0.0
+#define MAHONY_KP_213 5.0   // Doro: values of oXs 2.13.0
+#define MAHONY_KI_213 0.0
 
 void Mahony_update(float ax, float ay, float az, float gx, float gy, float gz, float deltat) {
     // currently ax, ay, az are in raw values (+- 32768) and gx,gy,gz are in rad/sec. 
@@ -469,17 +477,11 @@ void Mahony_update(float ax, float ay, float az, float gx, float gy, float gz, f
     float totalAccRaw = sqrt(ax * ax + ay * ay + az * az);
     tmp = totalAccRaw;   // Doro: tmp was used uninitialised below -> the accelerometer correction could be skipped
                          // and pitch/roll then drift away (pure gyro integration)
-    float totalAccG = totalAccRaw / accScale1G ; // convert in 1g to perform the comparison and to select best kp and ki
-    if (( totalAccG > KP1_LOW_LIMIT ) and ( totalAccG < KP1_HIGH_LIMIT )) { //When total acceleration is within some limits (close 1g)
-        kp = KP1;
-        ki = KI1;
-    } else if (( totalAccG > KP2_LOW_LIMIT ) and ( totalAccG < KP2_HIGH_LIMIT )) { //When total acceleration is within some limits (close 1g)
-        kp = KP2;
-        ki = KI2;
-    } else {
-        kp = 0;
-        ki = 0;
-    }
+    // Doro: back to the behaviour of oXs 2.13.0: the accelerometer correction is always applied with Kp = 5, Ki = 0.
+    // Since 2.14.21 it was only applied when the measured acceleration was within +-2.5% / +-5% of 1 g; without a
+    // full MAGNETO calibration a MPU6050 is often outside, so the correction never ran and pitch/roll drifted.
+    kp = MAHONY_KP_213;
+    ki = MAHONY_KI_213;
     // 
     // Compute feedback only if accelerometer measurement valid (avoids NaN in accelerometer normalisation)
     if (tmp > 0.0) {

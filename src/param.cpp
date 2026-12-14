@@ -213,7 +213,7 @@ void printHelp(){
     printf("Failsafe mode               FAILSAFE = H        Set failsafe to Hold mode\n")  ;
     printf("         values             SETFAILSAFE         Values are set on the current positions\n")  ;
 
-    printf("MPU6050 calibration         MPUCAL = Y          Y = A (Accelerometer), G(Gyro)\n");
+    printf("MPU6050 calibration         MPUCAL = Y          Y = H (Horizontal and still), V (Vertical=nose up), G (Gyro), A (Accelerometer)\n");
     printf("   Set Acc parameters       MPUACC = x.xx y.yy...  x.xx y.yy are 12 values (with decimal) space separated\n");
     printf("MPU6050 orientation         MPUORI = Y          Y = H (Horizontal and still) or V (Vertical=nose up)\n");
 
@@ -558,11 +558,23 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
     if ( strcmp("MPUCAL", pkey) == 0 ) {  
         if (!mpu.mpuInstalled) {
         printf("Calibration not done: no MP6050 installed\n");
-        } else if (!((strcmp("A", pvalue) == 0) || (strcmp("G", pvalue) == 0) || (strcmp("E", pvalue) == 0) ) ){ 
-             // only possible to request an acc or gyro calibration
-            printf("Calibration not done: type must be A (accelerometers) or G (gyro)\n"); 
+        } else if (!((strcmp("A", pvalue) == 0) || (strcmp("G", pvalue) == 0) || (strcmp("E", pvalue) == 0) ||
+                     (strcmp("H", pvalue) == 0) || (strcmp("V", pvalue) == 0) ) ){ 
+             // only possible to request an acc or gyro calibration, or H/V as in 2.13.0
+            printf("Calibration not done: type must be H (horizontal), V (vertical), G (gyro) or A (accelerometers)\n"); 
         } else {    
             uint8_t data ;
+            if (strcmp("H", pvalue) == 0){   // Doro: as in 2.13.0 = gyro calibration + horizontal orientation
+                printf("Horizontal calibration: model horizontal and still (gyro calibration + orientation)\n");
+                data = REQUEST_HORIZONTAL_CALIB_213;
+                queue_try_add(&qSendCmdToCore1 , &data);
+                return 0;
+            }
+            if (strcmp("V", pvalue) == 0){   // Doro: as in 2.13.0 = vertical orientation (nose up)
+                data = REQUEST_USB_VERTICAL_MPU_CALIB;
+                queue_try_add(&qSendCmdToCore1 , &data);
+                return 0;
+            }
             if (strcmp("A", pvalue) == 0){
                 if (mpu.calibAccRunning){
                     printf("Acc calibration is already running; command discarded ; enter MPUCAL=E first to stop calibration\n");

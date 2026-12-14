@@ -92,8 +92,12 @@ struct CONFIG{
     int16_t sensMax;
     int16_t sensMinAt;
     int16_t sensMaxAt;
+    // INA226/228/238 shunt (added at the end so that existing saved configs stay valid)
+    uint8_t inaMagic;     // = INA_MAGIC when inaShunt has been initialised
+    uint32_t inaShunt;    // shunt resistance in micro Ohm; 0 = not set
 };
 #define SENS_MAGIC 0X5A
+#define INA_MAGIC 0XA5
 
 void handleUSBCmd(void);
 void processCmd(void);

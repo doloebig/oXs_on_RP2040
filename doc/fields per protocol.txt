@@ -46,35 +46,54 @@ Acc Z     0.001g             MP6050 is installed (and SCL/SDA defined)     AccZ 
 ******************************************************************************************************************
 field       measured in      mesured and transmitted when                 transmitted as            transmitted in
 -----       -----------      ----------------------------                 --------------            ---------------  
-VOLT1       0.001V           V1 pin is defined                            Volt                       0.1V
-VOLT2       0.001V=0.001A    V2 pin is defined                            Current                    0.1A
-Capacity    mAh              V2 pin is defined (reset after power down)   capacity                   mAh
-VOLT3       0.001V           V3 pin is defined                            not transmitted
-VOLT4       0.001V           V4 pin is defined                            not transmitted
-Baro Alt    cm               a baro is installed (and SCL/SDA defined)    Altitude                  dm
-Vspeed      cm/sec           a baro is installed (and SCL/SDA defined)    Vspeed                    cm/sec
+VOLT1       0.001V           V1 pin is defined (or INA2xx, when V1 free)  Battery 0x08: Volt (RxBt) 0.1V
+VOLT2       0.001V=0.001A    V2 pin is defined (or INA2xx, when V2 free)  Battery 0x08: Curr         0.1A
+Capacity    mAh              V2 pin is defined (or INA2xx, when V2 free)  Battery 0x08: Capa         mAh
+                             (reset after power down)
+VOLT3       0.001V           V3 pin is defined & TEMP=0 or =255           not transmitted
+                             V3 pin is defined & TEMP=1 or TEMP=2         Temp 0x0D: TEMP, value 1   0.1 degree
+VOLT4       0.001V           V4 pin is defined & TEMP=0 or =255           not transmitted
+                             V4 pin is defined & TEMP=2                   Temp 0x0D: TEMP, value 2   0.1 degree
+Temp ESC    degree           ESC telemetry with temperature (TEMP1/TEMP2) Temp 0x0D: TEMP            0.1 degree
+Baro Alt    cm               a baro is installed (and SCL/SDA defined)    Baro 0x09: Alt             dm (+1000 m offset;
+                                                                                                     above ~2270 m in m)
+Vspeed      cm/sec           a baro is installed (and SCL/SDA defined)    Vario 0x07: VSpd           cm/sec
                              if a MP6050 is installed, Vpeed use it too
-GPS longitude                GPS is installed (and GPS_TX, GPS_RX defined) longitude                special format
-GPS lat                      Same as above                                 latitude                 special format
-GPS speed  cm/sec            Same as above                                 GPS ground speed         0.1 km/h
-GPS course 0.01 degree       Same as above                                 heading                  0.01 degree
-GPS Alt    cm                Same as above; = alt above see level          GPAS Alt                 m
+Airspeed    cm/s             a MS4525/SDP3x is installed                  Airspeed 0x0A: ASpd        0.1 km/h
+                             (and SCL/SDA defined)
+GPS longitude                GPS is installed (and GPS_TX, GPS_RX defined) GPS 0x02: GPS            special format
+GPS lat                      Same as above                                 GPS 0x02: GPS            special format
+GPS speed  cm/sec            Same as above                                 GPS 0x02: GSpd           0.1 km/h
+GPS course 0.01 degree       Same as above                                 GPS 0x02: Hdg            0.01 degree
+GPS Alt    cm                Same as above; = alt above see level          GPS 0x02: GAlt           m
                              Note : some handsets calculate a relative alt
-GPS number of satelites      Same as above (+100 when 3D fix)              Num of satelites         unit (+100)
-GPS date   YYMMDD0xFF        Same as above                                 not transmitted 
-GPS time   HHMMSS0x00        Same as above                                 not transmitted 
+GPS number of satelites      Same as above (+100 when 3D fix)              GPS 0x02: Sats           unit (real number,
+                                                                                                    without +100)
+GPS date   YYMMDD0xFF        Same as above                                 GPS time 0x03            year, month, day
+GPS time   HHMMSS0x00        Same as above                                 GPS time 0x03            hour, min, sec (UTC)
 GPS PDOP   0.01 ????         Same as above                                 not transmitted 
 GPS bearing from home        Same as above                                 not transmitted
 GPS distance from home       Same as above                                 not transmitted
 GPS cumulative distance m    Same as above                                 not transmitted
-RPM        rpm               RPM pin is defined                            not transmitted  
+RPM        rpm               RPM pin is defined or ESC telemetry           RPM 0x0C: RPM            rpm
+Cells      0.001V            cell monitor installed (prepared; no driver   Cells 0x0E: Cels         0.001V per cell
+                             yet: getCellVoltages() in crsf_out.cpp)
 Ads1115    0.001V (4X2)      1 or 2 Ads1115 installed +SCL/SDA defined     Not transmitted currently
 Remain     Not measured      ELRS field exist but is not used currently (one byte only = %)
-Pitch      0.01 degree            MP6050 is installed (and SCL/SDA defined)     pitch                    Rad (1/10000)
-Roll       0.01 degree            Same as above                                 roll                     Rad (1/10000)
+Pitch      0.01 degree       MP6050 is installed (and SCL/SDA defined)     Attitude 0x1E: Ptch      Rad (1/10000)
+Roll       0.01 degree       Same as above                                 Attitude 0x1E: Roll      Rad (1/10000)
+Yaw                          not measured                                  Attitude 0x1E: Yaw       always 0
 Acc X     0.001g             MP6050 is installed (and SCL/SDA defined)     not transmitted
 Acc Y     0.001g             MP6050 is installed (and SCL/SDA defined)     not transmitted
 Acc Z     0.001g             MP6050 is installed (and SCL/SDA defined)     not transmitted
+
+Notes for ELRS/CRSF (Doro 0.1.2 and later):
+- The frames 0x03 (GPS time), 0x0A (airspeed), 0x0C (RPM), 0x0D (temperature) and 0x0E (cells) need a recent
+  ExpressLRS firmware on transmitter and receiver and a recent EdgeTX; older versions ignore them.
+  After a firmware update, use "Discover new sensors" on the handset.
+- The names (RxBt, Curr, ...) are the sensor names shown by EdgeTX.
+- With an INA226/INA228/INA238/INA260 current sensor: voltage is sent only when V1 is not used,
+  current and capacity only when V2 is not used. Do not use it together with ESC telemetry.
 
 
 Note: to analyse if handset can display a rpm value in YAW (which is supposed to be in degree; perhaps to redefine on handset)

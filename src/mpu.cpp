@@ -467,6 +467,8 @@ void Mahony_update(float ax, float ay, float az, float gx, float gy, float gz, f
     float kp;
     float ki;
     float totalAccRaw = sqrt(ax * ax + ay * ay + az * az);
+    tmp = totalAccRaw;   // Doro: tmp was used uninitialised below -> the accelerometer correction could be skipped
+                         // and pitch/roll then drift away (pure gyro integration)
     float totalAccG = totalAccRaw / accScale1G ; // convert in 1g to perform the comparison and to select best kp and ki
     if (( totalAccG > KP1_LOW_LIMIT ) and ( totalAccG < KP1_HIGH_LIMIT )) { //When total acceleration is within some limits (close 1g)
         kp = KP1;
@@ -660,7 +662,7 @@ bool MPU::getAccZWorld(){ // return true when a value is available ; read the IM
             if ( ((gMax[0]-gMin[0]) > MAX_GYRO_DIFF) or ((gMax[1]-gMin[1]) > MAX_GYRO_DIFF) or((gMax[2]-gMin[2]) > MAX_GYRO_DIFF) ){
                 printf("Automatic gyro calibration failed; oXs uses gyro offsets saved during horizontal calibration\n");
             } else {
-                config.gyroOffsetX= (int16_t)(gSum[0] / 2000);  config.gyroOffsetY= (int16_t)(gSum[1]/2000); config.gyroOffsetZ= (int16_t)(gSum[2]/2000);
+                config.gyroOffsetX= (int16_t)(gSum[0] / NUMBER_ITER_CALIB);  config.gyroOffsetY= (int16_t)(gSum[1] / NUMBER_ITER_CALIB); config.gyroOffsetZ= (int16_t)(gSum[2] / NUMBER_ITER_CALIB); // Doro: was /2000 for 1000 samples (half offset)
             //printf(" offset gx=%i  gy=%i   gz=%i\n",  (int)config.gyroOffsetX ,(int)config.gyroOffsetY,(int)config.gyroOffsetZ);
             }
             return false ; // skip rest of calcul

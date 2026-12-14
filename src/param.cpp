@@ -9,6 +9,7 @@
 #include "ads1115.h"
 #include "ms4525.h"
 #include "XGZP6897D.h"
+#include "ina2xx.h"
 #include "sdp3x.h"
 #include <string.h>
 #include <ctype.h>
@@ -103,6 +104,7 @@ extern BMP280 baro3 ;
 extern MS4525 ms4525;
 extern SDP3X  sdp3x;
 extern XGZP   xgzp;
+extern INA2XX ina;
 
 extern ADS1115 adc1 ;
 extern ADS1115 adc2 ;    
@@ -223,6 +225,7 @@ void printHelp(){
     printf("                            SENSMINAT = 100     Vspeed change (cm/s) up to which SENSMIN is used\n");
     printf("                            SENSMAXAT = 1000    Vspeed change (cm/s) from which SENSMAX is used\n");
     printf("                            SENSCH = YY         Rc channel (1...16) that adjusts SENSMIN in flight; 255 = none\n");   
+    printf("Current sensor INA2xx       INASHUNT = 2        Shunt of INA226/228/238 in mOhm (e.g. 2 or 0.5); 0 = not set (INA260 needs none)\n");
     printf("    Gyro Mode/Gain          GMG = YY            To select mode/gain\n");
     printf("    Gyro Stick Aileron      GSA = YY            Gyro only : Original aileron stick (without mix/limits/trim)\n");
     printf("    Gyro Stick Elevator     GSE = YY               ""                 elevator \n");
@@ -379,6 +382,9 @@ void i2cScan(){   // runs on core1 (between 2 sensor reads) so it never disturbs
         } else if (addr == 0x68 || addr == 0x69) {
             int who = i2cReadReg(addr, 0x75);
             printf("WHO_AM_I=0x%02X -> %s\n", who & 0xFF, (who == 0x68) ? "MPU6050 (supported by oXs)" : "other IMU");
+        } else if (addr >= 0x40 && addr <= 0x4F && INA2XX::identify(addr) != INA_NONE) {
+            uint8_t t = INA2XX::identify(addr);
+            printf("%s current sensor (supported by oXs)\n", t == INA226_ID ? "INA226" : t == INA260_ID ? "INA260" : t == INA228_ID ? "INA228" : "INA238");
         } else if (addr >= 0x48 && addr <= 0x4B) printf("probably ADS1115 (supported by oXs)\n");
         else if (addr == 0x28)                  printf("probably MS4525 airspeed sensor (supported by oXs)\n");
         else if (addr >= 0x21 && addr <= 0x23)  printf("probably SDP3x airspeed sensor (supported by oXs)\n");
@@ -980,6 +986,21 @@ int8_t handleOneCmd( char * bufferPos){ // handle one command with buffer starti
         } else {
             config.sensChannel = ui;
             printf("Vario sensitivity channel = %u\n", config.sensChannel);
+            return 1;
+        }
+    }
+
+    // shunt of an INA226 / INA228 / INA238 current sensor, in mOhm
+    if ( strcmp("INASHUNT", pkey) == 0 ) {
+        float f = strtof(pvalue, &ptr);
+        if ( pvalue == NULL || *pvalue == 0x0 || *ptr != 0x0){
+            printf("Error : INASHUNT must be a number (in mOhm, e.g. 2 or 0.5)\n");
+        } else if ( f < 0 || f > 1000 ) {
+            printf("Error : INASHUNT must be in range 0...1000 (mOhm)\n");
+        } else {
+            config.inaShunt = (uint32_t) (f * 1000.0f + 0.5f);
+            config.inaMagic = INA_MAGIC;
+            printf("INA shunt = %.3f mOhm (used after SAVE and restart)\n", config.inaShunt / 1000.0f);
             return 1;
         }
     }
@@ -1898,6 +1919,15 @@ void printConfigAndSequencers(){   // print all and perform checks
     } else {
         printf("    No Vspeed compensation channel defined; oXs uses default settings\n");
     }
+    if (ina.installed) {
+        printf("Current sensor %s is detected at I2C address %x\n", ina.name(), ina.address);
+        if (ina.type != INA260_ID) {
+            if (config.inaShunt) printf("    Shunt = %.3f mOhm\n", config.inaShunt / 1000.0f);
+            else                 printf("    Shunt is not set (INASHUNT): only the voltage is measured\n");
+        }
+        if (config.pinVolt[0] != 255) printf("    V1 is used: the INA voltage is not sent\n");
+        if (config.pinVolt[1] != 255) printf("    V2 is used: the INA current and capacity are not sent\n");
+    } 
     if (adc1.adsInstalled) {
         printf("First analog to digital sensor is detected using ads1115\n")  ;
         printf("    Measurement setup: %i , %i , %i ,%i\n", ads_Measure[0][0], ads_Measure[0][1], ads_Measure[0][2], ads_Measure[0][3]) ;
@@ -2257,6 +2287,8 @@ void fillConfigWithDefault(){
     config.pinHigh = _pinHigh;
     config.pinLow = _pinLow;
     setDefaultSensitivity();          // Doro: vario sensitivity
+    config.inaMagic = INA_MAGIC;      // Doro: INA current sensor
+    config.inaShunt = 0;
 }
 void setupConfig(){   // The config is uploaded at power on
     if (*flash_target_contents == CONFIG_VERSION ) {
@@ -2282,6 +2314,7 @@ void setupConfig(){   // The config is uploaded at power on
         config.pid_param_hold.output_shift = _pid_param_hold_output_shift;
         config.pid_param_stab.output_shift = _pid_param_stab_output_shift;
         if (config.sensMagic != SENS_MAGIC) setDefaultSensitivity(); // config saved by an older firmware
+        if (config.inaMagic != INA_MAGIC) { config.inaMagic = INA_MAGIC; config.inaShunt = 0; } // idem
         
     } else {
         fillConfigWithDefault();
@@ -3214,6 +3247,7 @@ void dumpConfig(){
     if (config.VspeedCompChannel != 255) printf("ACC = %i;\n", config.VspeedCompChannel );
     printf("SENSMIN = %i;\nSENSMAX = %i;\nSENSMINAT = %i;\nSENSMAXAT = %i;\n", config.sensMin, config.sensMax, config.sensMinAt, config.sensMaxAt);
     if (config.sensChannel != 255) printf("SENSCH = %i;\n", config.sensChannel );
+    if (config.inaShunt != 0) printf("INASHUNT = %.3f;\n", config.inaShunt / 1000.0f );
     if (config.gyroChanControl != 255) {
         printf("GMG = %i;\n", config.gyroChanControl );
         if (config.gyroChan[0] != 255) printf("GSA = %i;\n", config.gyroChan[0] );
@@ -3290,4 +3324,4 @@ struct _pid_param {
 
         
 */
-//acc= 93.633688 142.927034 -1067.694384  0.993415  0.000002 -0.003749  0.000002  1.000666 0.001992 -0.003749  0.001992 0.998804
+//acc= 93.633688 142.927034 -1067.694384  0.993415  0.000002 -0.003749  0.000002  1.000666 0.001992 -0.003749  0.001992 0.998804

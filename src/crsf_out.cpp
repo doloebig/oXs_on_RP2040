@@ -18,7 +18,33 @@
 #include <inttypes.h>
 #include "mpu.h"
 
-#define FRAME_TYPES_MAX 5
+// Doro: extra CRSF frames that current ExpressLRS and EdgeTX decode
+// (frame types and payloads as in ExpressLRS src/include/crsf_protocol.h; idea from pierrotm777/oXs-RP2040-i2c)
+//   0x03 GPS date/time   0x0A airspeed   0x0C RPM   0x0D temperature   0x0E cells (prepared for a cell monitor)
+#define CRSF_FRAMEIDX_AIRSPEED  6     // index 5 is reserved for CRSF_FRAMEIDX_FLIGHT_MODE (crsf_frames.h)
+#define CRSF_FRAMEIDX_RPM       7
+#define CRSF_FRAMEIDX_TEMP      8
+#define CRSF_FRAMEIDX_GPS_TIME  9
+#define CRSF_FRAMEIDX_CELLS    10
+#define CRSF_FRAMETYPE_GPS_TIME 0x03
+#define CRSF_FRAMETYPE_AIRSPEED 0x0A
+#define CRSF_FRAMETYPE_RPM      0x0C
+#define CRSF_FRAMETYPE_TEMP     0x0D
+#define CRSF_FRAMETYPE_CELLS    0x0E
+#define AIRSPEED_FRAME_INTERVAL  250
+#define RPM_FRAME_INTERVAL       500
+#define TEMP_FRAME_INTERVAL     1000
+#define GPS_TIME_FRAME_INTERVAL 1000
+#define CELLS_FRAME_INTERVAL     500
+#define CRSF_MAX_CELLS            16  // 1 + 16*2 bytes payload fits in the 50 bytes buffer
+
+// Cell monitor hook: a cell monitor driver defines this function (same name) and returns the number of cells
+// filled in mv[] (in mV). This weak default means "no cell monitor", so the 0x0E frame is not sent.
+__attribute__((weak)) uint8_t getCellVoltages(uint16_t *mv, uint8_t maxCells) { (void) mv; (void) maxCells; return 0; }
+static uint16_t crsfCells[CRSF_MAX_CELLS];
+static uint8_t crsfCellCount = 0;
+
+#define FRAME_TYPES_MAX 11
 uint32_t crsfFrameNextMillis[FRAME_TYPES_MAX] = {0} ; 
 uint8_t crsf_last_frame_idx = 0 ;  
 
@@ -103,6 +129,18 @@ bool dataAvailable(uint8_t idx) {
             //return gps.gpsInstalled || baro1.baroInstalled ; //gps.GPS_lonAvailable ;  // gps.gpsInstalled || baro1.baroInstalled 
         case CRSF_FRAMEIDX_BARO_ALTITUDE :
             return fields[RELATIVEALT].available ;        
+        case CRSF_FRAMEIDX_AIRSPEED :
+            return fields[AIRSPEED].available ;
+        case CRSF_FRAMEIDX_RPM :
+            return fields[RPM].available ;
+        case CRSF_FRAMEIDX_TEMP :
+            return fields[TEMP1].available || fields[TEMP2].available ;
+        case CRSF_FRAMEIDX_GPS_TIME :
+            return gps.gpsInstalled && fields[GPS_TIME].available && fields[GPS_DATE].onceAvailable ;
+        case CRSF_FRAMEIDX_CELLS :
+            crsfCellCount = getCellVoltages(crsfCells, CRSF_MAX_CELLS);
+            if (crsfCellCount > CRSF_MAX_CELLS) crsfCellCount = CRSF_MAX_CELLS;
+            return crsfCellCount > 0 ;
     }
     return false;
     // to be continue with other frames/data if ELRS support them.
@@ -165,6 +203,8 @@ void fillFrameBattery(uint8_t idx){
     fillBufferU8(crsf_crc_out.calc( &CRSFBuffer[2] , CRSF_FRAME_BATTERY_SENSOR_PAYLOAD_SIZE + 1) ) ; // CRC skip 2 bytes( addr of message and frame size); length include type + 6 for payload  
     
     fields[MVOLT].available = false ;
+    fields[CURRENT].available = false ;
+    fields[CAPACITY].available = false ;
     crsfFrameNextMillis[idx] = millisRp() + VOLTAGE_FRAME_INTERVAL;
     if ( debugTlm == 'Y' ){
         printf("Bat: ");
@@ -201,7 +241,16 @@ void fillFrameBaroAltitude(uint8_t idx){
     fillBufferU8( CRSF_ADDRESS_CRSF_RECEIVER );
     fillBufferU8( CRSF_FRAME_BARO_ALTITUDE_PAYLOAD_SIZE + 2 ); // + 2 because we add type and crc byte 
     fillBufferU8( CRSF_FRAMETYPE_BARO_ALTITUDE ) ;
-    fillBufferI16( (int16_t) ( (fields[RELATIVEALT].value / 10 ) + 10000) ) ;  // from cm to dm and a 10000 dm offset
+    {   // dm + 10000 dm offset; above about 2270 m: bit 15 set and altitude in whole metres (CRSF spec)
+        int32_t altDm = (fields[RELATIVEALT].value / 10) + 10000;
+        if (altDm < 0) altDm = 0;
+        if (altDm < 0x8000) fillBufferU16( (uint16_t) altDm );
+        else {
+            int32_t altM = fields[RELATIVEALT].value / 100;
+            if (altM > 0x7FFE) altM = 0x7FFE;
+            fillBufferU16( (uint16_t) (0x8000 | altM) );
+        }
+    }
     //printf("alt=%f\n", (float) ( (int16_t) ( (fields[RELATIVEALT].value / 10 ) + 10000) )  );
     // in theory, when Alt in dm should be more than about 32000-10000, then value should be negative and in m instead of in dm (and no offset)
     // So when alt is more than 2000m; we can discard this situation
@@ -262,7 +311,7 @@ void fillFrameGps(uint8_t idx){
         fillBufferI32( fields[LONGITUDE].value );    // in degree with 7 decimals // (degree / 10`000`000 )
         fillBufferU16( fields[GROUNDSPEED].value * 0.36);  // convert from cm/sec to ( km/h / 10 )
         if ( fields[HEADING].value < 0) {
-            fillBufferU16( (uint16_t) (36000 - fields[HEADING].value) );      //( degree / 100  ; Ublox conversion from 5 to 2 decimals is done in GPS.cpp
+            fillBufferU16( (uint16_t) (36000 + fields[HEADING].value) );   // Doro: was 36000 - heading      //( degree / 100  ; Ublox conversion from 5 to 2 decimals is done in GPS.cpp
         } else {
             fillBufferU16( (uint16_t) fields[HEADING].value );      //( degree / 100  ; Ublox conversion from 5 to 2 decimals is done in GPS.cpp
         }
@@ -304,6 +353,82 @@ void fillFrameGps(uint8_t idx){
     dma_channel_set_trans_count (crsf_dma_chan, CRSFBufferLength, true) ;    
 }
 
+static void crsfSendBuffer(uint32_t interval, uint8_t idx, const char * name){
+    fillBufferU8( crsf_crc_out.calc( &CRSFBuffer[2] , CRSFBuffer[1] - 1) ) ; // CRC over type + payload
+    crsfFrameNextMillis[idx] = millisRp() + interval;
+    if ( debugTlm == 'Y' ){
+        printf("%s: ", name);
+        for (uint8_t i = 0; i< CRSFBufferLength ; i++) printf( " %02X ", CRSFBuffer[i]);
+        printf("\n");
+    }
+    dma_channel_set_read_addr (crsf_dma_chan, &CRSFBuffer[0], false);
+    dma_channel_set_trans_count (crsf_dma_chan, CRSFBufferLength, true) ;
+}
+
+static void crsfStartFrame(uint8_t type, uint8_t payloadSize){
+    CRSFBufferLength = 0;
+    fillBufferU8( CRSF_ADDRESS_CRSF_RECEIVER );
+    fillBufferU8( payloadSize + 2 );   // + type + crc
+    fillBufferU8( type );
+}
+
+static int32_t crsfLimit(int64_t v, int32_t lo, int32_t hi){ return v < lo ? lo : (v > hi ? hi : (int32_t) v); }
+
+// 0x0A : airspeed in 0.1 km/h (oXs: cm/s)
+void fillFrameAirspeed(uint8_t idx){
+    crsfStartFrame(CRSF_FRAMETYPE_AIRSPEED, 2);
+    fillBufferU16( (uint16_t) crsfLimit( ((int64_t) fields[AIRSPEED].value * 36 + 50) / 100, 0, 65535) );
+    fields[AIRSPEED].available = false;
+    crsfSendBuffer(AIRSPEED_FRAME_INTERVAL, idx, "Airspeed");
+}
+
+// 0x0C : source id + RPM as signed 24 bit
+void fillFrameRpm(uint8_t idx){
+    crsfStartFrame(CRSF_FRAMETYPE_RPM, 4);
+    fillBufferU8(0);                       // source 0 = motor 1
+    fillBufferU24( (uint32_t) crsfLimit(fields[RPM].value, -8388608, 8388607) & 0xFFFFFF );
+    fields[RPM].available = false;
+    crsfSendBuffer(RPM_FRAME_INTERVAL, idx, "Rpm");
+}
+
+// 0x0D : source id + temperatures in 0.1 deg C (oXs: deg C); TEMP1 = first value, TEMP2 = second value
+void fillFrameTemp(uint8_t idx){
+    uint8_t count = fields[TEMP2].onceAvailable ? 2 : 1;   // keep the position of TEMP2 stable
+    crsfStartFrame(CRSF_FRAMETYPE_TEMP, 1 + 2 * count);
+    fillBufferU8(0);                       // source 0
+    fillBufferI16( (int16_t) crsfLimit((int64_t) fields[TEMP1].value * 10, -32768, 32767) );
+    if (count == 2) fillBufferI16( (int16_t) crsfLimit((int64_t) fields[TEMP2].value * 10, -32768, 32767) );
+    fields[TEMP1].available = false;
+    fields[TEMP2].available = false;
+    crsfSendBuffer(TEMP_FRAME_INTERVAL, idx, "Temp");
+}
+
+// 0x03 : GPS date and time (UTC). oXs GPS_DATE = YY MM DD FF, GPS_TIME = HH MM SS 00 (binary bytes)
+void fillFrameGpsTime(uint8_t idx){
+    uint32_t date = (uint32_t) fields[GPS_DATE].value;
+    uint32_t time = (uint32_t) fields[GPS_TIME].value;
+    uint8_t yy = date >> 24, mo = (date >> 16) & 0xFF, dd = (date >> 8) & 0xFF;
+    uint8_t hh = time >> 24, mi = (time >> 16) & 0xFF, ss = (time >> 8) & 0xFF;
+    fields[GPS_TIME].available = false;
+    if (yy > 99 || mo < 1 || mo > 12 || dd < 1 || dd > 31 || hh > 23 || mi > 59 || ss > 59) {
+        crsfFrameNextMillis[idx] = millisRp() + GPS_TIME_FRAME_INTERVAL;   // invalid: send nothing
+        return;
+    }
+    crsfStartFrame(CRSF_FRAMETYPE_GPS_TIME, 9);
+    fillBufferU16(2000 + yy);
+    fillBufferU8(mo); fillBufferU8(dd); fillBufferU8(hh); fillBufferU8(mi); fillBufferU8(ss);
+    fillBufferU16(0);                      // milliseconds
+    crsfSendBuffer(GPS_TIME_FRAME_INTERVAL, idx, "GpsTime");
+}
+
+// 0x0E : source id + cell voltages in mV (filled by getCellVoltages() in dataAvailable())
+void fillFrameCells(uint8_t idx){
+    crsfStartFrame(CRSF_FRAMETYPE_CELLS, 1 + 2 * crsfCellCount);
+    fillBufferU8(0);                       // source 0 = battery 1
+    for (uint8_t i = 0; i < crsfCellCount; i++) fillBufferU16(crsfCells[i]);
+    crsfSendBuffer(CELLS_FRAME_INTERVAL, idx, "Cells");
+}
+
 void fillOneFrame(uint8_t idx){
     //printf("frame: %X\n", idx);
     switch (idx) {
@@ -321,6 +446,21 @@ void fillOneFrame(uint8_t idx){
             break;
         case CRSF_FRAMEIDX_BARO_ALTITUDE :
             fillFrameBaroAltitude(idx);
+            break ;
+        case CRSF_FRAMEIDX_AIRSPEED :
+            fillFrameAirspeed(idx);
+            break ;
+        case CRSF_FRAMEIDX_RPM :
+            fillFrameRpm(idx);
+            break ;
+        case CRSF_FRAMEIDX_TEMP :
+            fillFrameTemp(idx);
+            break ;
+        case CRSF_FRAMEIDX_GPS_TIME :
+            fillFrameGpsTime(idx);
+            break ;
+        case CRSF_FRAMEIDX_CELLS :
+            fillFrameCells(idx);
             break ;
                            
     } // end switch

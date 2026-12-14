@@ -9,6 +9,7 @@
 #include "ms4525.h"
 #include "sdp3x.h"
 #include "XGZP6897D.h"
+#include "ina2xx.h"
 #include "vario.h"
 #include "voltage.h"
 #include "gps.h"
@@ -137,6 +138,7 @@ ADS1115 adc2( I2C_ADS_Add2 , 1) ;     // class to handle second ads1115 (adr pin
 MS4525 ms4525 ( (uint8_t) MS4525_ADDRESS ) ; // 0x28 is the default I2C adress of a 4525DO sensor)
 SDP3X sdp3x( (uint8_t) SDPXX_ADDRESS) ;      // 0X21 is the default I2C address of asdp31,... sensor (diffrent for sdp8xx)
 XGZP  xgzp( (uint8_t) XGZP_ADDRESS );        // 0x6D is the only one I2C adress
+INA2XX ina;                                  // Doro: INA226/260/228/238 current sensor (0x40...0x4F)
 
 VARIO vario1;
 
@@ -281,6 +283,7 @@ void setupSensors(){     // this runs on core1!!!!!!!!
             xgzp.begin();
         }
       }
+      ina.begin();     // Doro: INA current sensor
       #ifdef USEDS18B20
       ds18b20Setup(); 
       #endif
@@ -331,6 +334,7 @@ void getSensors(void){      // this runs on core1 !!!!!!!!!!!!
     calculateAirspeed( );
     vario1.calculateVspeedDte();
   }
+  ina.readSensor();   // Doro: INA current sensor
   readRpm();
   handleEsc();
   #ifdef USE_DS18B20
@@ -783,4 +787,4 @@ void core1_main(){
 int main(){
   setup();
   while(1) loop();
-}
+}

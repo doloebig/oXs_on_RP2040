@@ -2,7 +2,26 @@
 
 ## Änderungen in diesem Fork (Doro)
 
-Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.0.uf2.
+Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.3.uf2.
+
+### 3.0.11 Doro 0.1.3 (14.12.2026) – Lagewerte driften nicht mehr
+* MPU6050: Pitch und Roll liefen bei ruhendem Sensor immer weiter weg. Ursache im Original-Code: Die Korrektur über den Beschleunigungssensor hing an einer nicht gesetzten Variablen und wurde je nach Übersetzung übersprungen. Behoben.
+* Automatische Gyro-Kalibrierung beim Start: Der Offset wurde nur zur Hälfte abgezogen (Teiler 2000 statt 1000 Messungen). Behoben.
+* Gefunden durch einen Test mit dem GY-86.
+
+### 3.0.11 Doro 0.1.2 (13.12.2026) – mehr ELRS/CRSF-Werte (noch ungetestet)
+* Neue CRSF-Rahmen, die aktuelle ExpressLRS- und EdgeTX-Versionen auswerten: Airspeed (ASpd, 0x0A), Drehzahl (RPM, 0x0C), Temperatur (TEMP, 0x0D, TEMP1 und TEMP2) sowie GPS-Datum/-Uhrzeit (0x03, zum Stellen der Senderuhr). Idee aus dem Fork von pierrotm777.
+* Der Rahmen für Einzelzellen (Cels, 0x0E) ist vorbereitet: Ein späterer Zellwächter-Treiber muss nur die Funktion getCellVoltages() liefern.
+* Korrekturen: GPS-Kurs bei negativen Werten, Baro-Höhe über etwa 2270 m, Strom und Kapazität werden nach dem Senden als verbraucht markiert.
+* Voraussetzung im Sender: aktuelle ExpressLRS-Firmware auf Sender und Empfänger und eine aktuelle EdgeTX-Version; ältere Versionen ignorieren die neuen Rahmen. Nach dem Update im Sender „Sensoren suchen“.
+
+### 3.0.11 Doro 0.1.1 (07.12.2026) – Stromsensoren INA2xx (noch ungetestet)
+* Neuer Treiber für die I2C-Stromsensoren von TI: INA226, INA260, INA228 und INA238. Der Chip wird beim Start automatisch erkannt (Adresse 0x40 bis 0x4F; nicht 0x48 bis 0x4B verwenden, wenn ein ADS1115 dran ist).
+* Geliefert werden Spannung (als V1), Strom und verbrauchte Kapazität (wie V2). Die Spannung wird nur gesendet, wenn V1 nicht belegt ist, Strom und Kapazität nur, wenn V2 nicht belegt ist. Nicht gleichzeitig mit Regler-Telemetrie (ESC) verwenden, die liefert dieselben Werte.
+* Neuer Befehl INASHUNT = Shunt in mΩ (z. B. INASHUNT=2 oder INASHUNT=0.5), dann SAVE und neu starten. Für INA226, INA228 und INA238 nötig, der INA260 hat seinen Shunt eingebaut (2 mΩ, bis 15 A).
+* Spannungsbereich: INA226 und INA260 bis 36 V, INA228 und INA238 bis 85 V. Messbereich am Shunt: ±81,92 mV (INA226) bzw. ±163,84 mV (INA228/238), daraus ergibt sich der maximale Strom (z. B. 2 mΩ → 41 A bzw. 82 A).
+* I2CSCAN erkennt die vier Chips, die Statusausgabe zeigt Chip, Adresse und Shunt.
+* Konfigurator: Feld INASHUNT im Reiter Spannung/Temp.
 
 ### 3.0.11 Doro 0.1.0 (05.12.2026) – neue Grundlage
 * Alle Doro-Änderungen (0.0.2 bis 0.0.8) auf oXs 3.0.11 von mstrens übertragen (Zweig „test“, Stand 10.02.2025). Bisher war die Grundlage 3.0.0.

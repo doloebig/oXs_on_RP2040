@@ -27,6 +27,10 @@ public:
     uint8_t address = 0;
     const char * name();
     static uint8_t identify(uint8_t addr);   // returns INA_NONE or the chip type (used by I2CSCAN too)
+    static const char * typeName(uint8_t t);
+    static bool readBusMilliVolt(uint8_t addr, uint8_t t, float &mVolt);          // for I2CSCAN
+    static bool readShuntMicroVolt(uint8_t addr, uint8_t t, float &uVolt);         // INA226/228/238, for I2CSCAN
+    static bool readCurrentMilliAmp260(uint8_t addr, float &mAmp);                 // INA260 only, for I2CSCAN
 private:
     uint32_t prevReadUs = 0;
     uint32_t prevCapacityMs = 0;

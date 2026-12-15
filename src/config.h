@@ -1,7 +1,7 @@
 #pragma once
 
 #include <stdint.h>
-#define VERSION "3.0.11 Doro 0.1.5"
+#define VERSION "3.0.11 Doro 0.1.6"
 
 #define DEBUG  // force the MCU to wait for some time for the USB connection; still continue if not connected
 

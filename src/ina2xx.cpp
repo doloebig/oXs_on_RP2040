@@ -62,14 +62,34 @@ uint8_t INA2XX::identify(uint8_t addr){
     return INA_NONE;
 }
 
-const char * INA2XX::name(){
-    switch (type) {
+const char * INA2XX::name(){ return typeName(type); }
+
+const char * INA2XX::typeName(uint8_t t){
+    switch (t) {
         case INA226_ID: return "INA226";
         case INA260_ID: return "INA260";
         case INA228_ID: return "INA228";
         case INA238_ID: return "INA238";
     }
     return "none";
+}
+
+bool INA2XX::readBusMilliVolt(uint8_t addr, uint8_t t, float &mVolt){
+    if (t == INA226_ID || t == INA260_ID) { uint16_t r; if (!inaRead16(addr, F1_BUS, r)) return false; mVolt = r * 1.25f; return true; }
+    if (t == INA228_ID) { uint32_t r; if (!inaRead24(addr, F2_VBUS, r)) return false; mVolt = (r >> 4) * 0.1953125f; return true; }
+    if (t == INA238_ID) { uint16_t r; if (!inaRead16(addr, F2_VBUS, r)) return false; mVolt = ((int16_t) r) * 3.125f; return true; }
+    return false;
+}
+
+bool INA2XX::readShuntMicroVolt(uint8_t addr, uint8_t t, float &uVolt){
+    if (t == INA226_ID) { uint16_t r; if (!inaRead16(addr, F1_SHUNT, r)) return false; uVolt = ((int16_t) r) * 2.5f; return true; }
+    if (t == INA228_ID) { uint32_t r; if (!inaRead24(addr, F2_VSHUNT, r)) return false; uVolt = (((int32_t) (r << 8)) >> 12) * 0.3125f; return true; }
+    if (t == INA238_ID) { uint16_t r; if (!inaRead16(addr, F2_VSHUNT, r)) return false; uVolt = ((int16_t) r) * 5.0f; return true; }
+    return false;
+}
+
+bool INA2XX::readCurrentMilliAmp260(uint8_t addr, float &mAmp){
+    uint16_t r; if (!inaRead16(addr, F1_SHUNT, r)) return false; mAmp = ((int16_t) r) * 1.25f; return true;
 }
 
 void INA2XX::begin(){

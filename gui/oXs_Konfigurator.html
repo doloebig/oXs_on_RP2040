@@ -214,7 +214,7 @@ const TABS = [
      {k:"TEMP", label:"TMP36-Sensoren", type:"select", opts:[["0","0"],["1","1 (an V3)"],["2","2 (an V3 und V4)"],["255","255 = aus"]]},
    ]},
    { title:"Stromsensor INA226 / INA228 / INA238 / INA260 (I2C)", fields:[
-     {k:"INASHUNT", label:"Shunt in mΩ", type:"float", hint:"z. B. 2 oder 0.5; 0 = nicht gesetzt. Der INA260 braucht keinen Wert. Liefert Spannung (wenn V1 frei) sowie Strom und Kapazität (wenn V2 frei)."},
+     {k:"INASHUNT", label:"Shunt in mΩ", type:"float", hint:"Aufschrift vom Widerstand eintippen (z. B. R015) oder aus der Liste wählen – wird in mΩ umgerechnet: R015 = 15, R010 = 10, R002 = 2. 0 = nicht gesetzt. Der INA260 braucht keinen Wert. VBUS mit VIN+ verbinden, sonst 0 V. Liefert Spannung (wenn V1 frei) sowie Strom und Kapazität (wenn V2 frei)."},
    ]},
  ]},
  { id:"vario", title:"Vario", groups:[
@@ -422,6 +422,24 @@ const PROTO_BAUD = {
 const CRSF_BAUDS = ["115200","400000","416666","420000","921600","1870000","3750000","5250000"];
 const CRSF_DEFAULT = "420000";
 let crsfBaudMemo = null;   // keeps the CRSF value while another protocol is selected
+
+// INA shunt: the value can be typed as printed on the resistor (R015, R010, R002 ...) and is converted to mOhm
+const INA_SHUNTS = [["0","INA260 (Shunt eingebaut, kein Wert)"],["1","R001 = 1 mΩ"],["2","R002 = 2 mΩ"],["5","R005 = 5 mΩ"],
+  ["10","R010 = 10 mΩ"],["15","R015 = 15 mΩ (z. B. Adafruit INA228)"],["20","R020 = 20 mΩ"],["50","R050 = 50 mΩ"],["100","R100 = 100 mΩ (z. B. INA226-Module)"]];
+function inaMarkingToMilliOhm(v){
+  const m = String(v).trim().toUpperCase().replace(",",".").match(/^0?R(\d+)$/);   // R015 = 0.015 Ohm
+  if (!m) return null;
+  return String(+(parseFloat("0."+m[1])*1000).toFixed(3));
+}
+function setupInaShunt(){
+  const inp=$("f_INASHUNT"); if(!inp) return;
+  const dl=document.createElement("datalist"); dl.id="dl_inashunt";
+  INA_SHUNTS.forEach(([v,t])=>dl.appendChild(new Option(t,v)));
+  inp.setAttribute("list","dl_inashunt"); inp.after(dl);
+  inp.placeholder="z. B. R015 oder 15";
+  const conv=()=>{ const mo=inaMarkingToMilliOhm(inp.value); if(mo!==null){ const was=inp.value.trim(); inp.value=mo; inp.dispatchEvent(new Event("input",{bubbles:true})); log(`INASHUNT: ${was} = ${mo} mΩ\n`,"sys"); } };
+  inp.addEventListener("change",conv); inp.addEventListener("blur",conv);
+}
 
 function setupProtoBaud(){
   const inp=$("f_CRSFBAUD");
@@ -968,7 +986,7 @@ function demoDump(){
 
 function demoOverview(){
   const p=k=>String(demoCfg[k]??"255").padStart(4);
-  return `\nVersion = 3.0.11 Doro 0.1.5 (DEMO) \n`+
+  return `\nVersion = 3.0.11 Doro 0.1.6 (DEMO) \n`+
   `    Function                GPIO  Change entering XXX=yyy (yyy=255 to disable)\n`+
   `Primary channels input    = ${p("PRI")}  (PRI     = 5, 9, 21, 25)\n`+
   `Secondary channels input  = ${p("SEC")}  (SEC     = 1, 13, 17, 29)\n`+
@@ -1091,6 +1109,7 @@ $("file").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; $("txt")
 
 buildForm();
 setupProtoBaud();
+setupInaShunt();
 refreshChanged();
 </script>
 </body>

@@ -2,7 +2,11 @@
 
 ## Änderungen in diesem Fork (Doro)
 
-Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.5.uf2.
+Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0.1.6.uf2.
+
+### 3.0.11 Doro 0.1.6 (15.12.2026) – I2CSCAN für INA und ADS1115
+* I2CSCAN erkennt den ADS1115 jetzt sicher (über seine Grundeinstellungen) statt nur nach der Adresse und sagt, ob oXs ihn als ADS 1 (0x48) oder ADS 2 (0x49) nutzt.
+* Bei einem INA zeigt I2CSCAN direkt die Busspannung und den Strom (INA260) bzw. die Shuntspannung und – mit INASHUNT – den Strom. Warnung, wenn ein INA auf 0x48/0x49 liegt (Adressen der ADS1115).
 
 ### 3.0.11 Doro 0.1.5 (14.12.2026) – Lageberechnung wieder wie in 2.13.0
 * Der Lagefilter (Mahony) arbeitet wieder wie in oXs 2.13.0: Die Korrektur über den Beschleunigungssensor läuft immer, mit Kp = 5. Seit 2.14.21 lief sie nur, wenn der Sensor fast genau 1 g misst (±2,5 % bzw. ±5 %); ohne MAGNETO-Kalibrierung war das oft nicht der Fall und Pitch/Roll drifteten.
@@ -21,10 +25,12 @@ Die Firmware liegt im Hauptordner als oXs_<Version>.uf2, z. B. oXs_3.0.11_Doro_0
 * Korrekturen: GPS-Kurs bei negativen Werten, Baro-Höhe über etwa 2270 m, Strom und Kapazität werden nach dem Senden als verbraucht markiert.
 * Voraussetzung im Sender: aktuelle ExpressLRS-Firmware auf Sender und Empfänger und eine aktuelle EdgeTX-Version; ältere Versionen ignorieren die neuen Rahmen. Nach dem Update im Sender „Sensoren suchen“.
 
-### 3.0.11 Doro 0.1.1 (07.12.2026) – Stromsensoren INA2xx (noch ungetestet)
+### 3.0.11 Doro 0.1.1 (07.12.2026) – Stromsensoren INA2xx (INA260 und INA228 getestet, INA226/238 noch ungetestet)
 * Neuer Treiber für die I2C-Stromsensoren von TI: INA226, INA260, INA228 und INA238. Der Chip wird beim Start automatisch erkannt (Adresse 0x40 bis 0x4F; nicht 0x48 bis 0x4B verwenden, wenn ein ADS1115 dran ist).
 * Geliefert werden Spannung (als V1), Strom und verbrauchte Kapazität (wie V2). Die Spannung wird nur gesendet, wenn V1 nicht belegt ist, Strom und Kapazität nur, wenn V2 nicht belegt ist. Nicht gleichzeitig mit Regler-Telemetrie (ESC) verwenden, die liefert dieselben Werte.
 * Neuer Befehl INASHUNT = Shunt in mΩ (z. B. INASHUNT=2 oder INASHUNT=0.5), dann SAVE und neu starten. Für INA226, INA228 und INA238 nötig, der INA260 hat seinen Shunt eingebaut (2 mΩ, bis 15 A).
+* Den Shuntwert liest man vom Widerstand auf dem Modul ab: „R015“ = 15 mΩ (INASHUNT=15), „R010“ = 10 mΩ, „R002“ = 2 mΩ.
+* Anschluss: VIN+ an Akku +, VIN− an den Verbraucher, VBUS an VIN+ (sonst zeigt der INA 0 V), Akku − an GND. ALERT bleibt frei. VCC (3,3 V), GND, SDA und SCL an oXs.
 * Spannungsbereich: INA226 und INA260 bis 36 V, INA228 und INA238 bis 85 V. Messbereich am Shunt: ±81,92 mV (INA226) bzw. ±163,84 mV (INA228/238), daraus ergibt sich der maximale Strom (z. B. 2 mΩ → 41 A bzw. 82 A).
 * I2CSCAN erkennt die vier Chips, die Statusausgabe zeigt Chip, Adresse und Shunt.
 * Konfigurator: Feld INASHUNT im Reiter Spannung/Temp.

@@ -384,8 +384,32 @@ void i2cScan(){   // runs on core1 (between 2 sensor reads) so it never disturbs
             printf("WHO_AM_I=0x%02X -> %s\n", who & 0xFF, (who == 0x68) ? "MPU6050 (supported by oXs)" : "other IMU");
         } else if (addr >= 0x40 && addr <= 0x4F && INA2XX::identify(addr) != INA_NONE) {
             uint8_t t = INA2XX::identify(addr);
-            printf("%s current sensor (supported by oXs)\n", t == INA226_ID ? "INA226" : t == INA260_ID ? "INA260" : t == INA228_ID ? "INA228" : "INA238");
-        } else if (addr >= 0x48 && addr <= 0x4B) printf("probably ADS1115 (supported by oXs)\n");
+            printf("%s current sensor (supported by oXs)\n", INA2XX::typeName(t));
+            float mv, x;
+            if (INA2XX::readBusMilliVolt(addr, t, mv)) printf("        bus voltage = %.3f V\n", mv / 1000.0f);
+            if (t == INA260_ID) {
+                if (INA2XX::readCurrentMilliAmp260(addr, x)) printf("        current = %.3f A (internal 2 mOhm shunt)\n", x / 1000.0f);
+            } else if (INA2XX::readShuntMicroVolt(addr, t, x)) {
+                printf("        shunt voltage = %.1f uV", x);
+                if (config.inaShunt) printf(" -> current = %.3f A with INASHUNT = %.3f mOhm\n", x / (float) config.inaShunt, config.inaShunt / 1000.0f);
+                else printf(" (set INASHUNT to get the current)\n");
+            }
+            if (ina.installed && ina.address != addr) printf("        note: oXs uses the INA at 0x%02X, this one is ignored\n", ina.address);
+            if (addr == I2C_ADS_Add1 || addr == I2C_ADS_Add2) printf("        warning: 0x%02X is also the address of an ADS1115 for oXs; use 0x40 for the INA\n", addr);
+        } else if (addr >= 0x48 && addr <= 0x4B) {
+            // ADS1115/ADS1015: the threshold registers keep their reset values (oXs does not change them)
+            uint8_t reg; uint8_t b[2]; uint16_t lo = 0, hi = 0; bool ok = true;
+            reg = 0x02; ok = ok && i2c_write_timeout_us(i2c1, addr, &reg, 1, true, 1500) == 1 && i2c_read_timeout_us(i2c1, addr, b, 2, false, 1500) == 2; lo = (b[0] << 8) | b[1];
+            reg = 0x03; ok = ok && i2c_write_timeout_us(i2c1, addr, &reg, 1, true, 1500) == 1 && i2c_read_timeout_us(i2c1, addr, b, 2, false, 1500) == 2; hi = (b[0] << 8) | b[1];
+            if (ok && lo == 0x8000 && hi == 0x7FFF) {
+                printf("ADS1115 (or ADS1015) A/D converter");
+                if (addr == I2C_ADS_Add1)      printf(" = ADS 1 for oXs (ADDR pin to GND)\n");
+                else if (addr == I2C_ADS_Add2) printf(" = ADS 2 for oXs (ADDR pin to VDD)\n");
+                else                           printf(" - not used by oXs at this address (only 0x48 and 0x49)\n");
+            } else {
+                printf("unknown device (not an ADS1115: lo/hi threshold = 0x%04X/0x%04X)\n", lo, hi);
+            }
+        }
         else if (addr == 0x28)                  printf("probably MS4525 airspeed sensor (supported by oXs)\n");
         else if (addr >= 0x21 && addr <= 0x23)  printf("probably SDP3x airspeed sensor (supported by oXs)\n");
         else if (addr == 0x6D)                  printf("probably XGZP6897D airspeed sensor (supported by oXs)\n");
